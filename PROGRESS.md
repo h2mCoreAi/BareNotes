@@ -16,7 +16,7 @@ Milestone 9 is done. Milestone 10 is in progress: BareNotes is not yet faster th
 - Speed pass: persist_session only marks dirty; restore_after_show runs after the window is shown; caret line/column are cached; UTF-8 LF open is bulk; open_path no longer flushes the session
 - Headless Release remeasure after that pass: 2000-line decode median 0.056 ms; 8000-line / 600 KB decode median 0.245 ms; `open_path` medians 4.982 ms and 5.303 ms. Decode is no longer the open bottleneck. `open_path` still tracks a flushed `save_settings` write from `remember_recent`
 - Tests stay in the background: no foreground GUI, focus stealing, SendKeys, or clipboard use while the user is on the machine
-- Milestones 7–9 and the first speed pass are on `main` at `cc9d2c0` and pushed to `h2mCoreAi/BareNotes`
+- Milestones 7–9 and the first speed pass are committed and pushed to `h2mCoreAi/BareNotes` on `main`
 
 ## Next step
 
