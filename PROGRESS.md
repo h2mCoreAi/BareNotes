@@ -16,6 +16,7 @@ Milestone 5 is done. Milestone 6 is in progress: core and Windows implementation
 - Fresh `core-engineer` and `win-engineer` hired in parallel for milestone 6. Do not resume the stopped prior hires.
 - Milestone 6 core and Windows code landed. `gap_buffer.hpp` gained private storage because the locked header had none.
 - Integrated Release rebuild succeeded: `build\windows-clang-release\bin\BareNotes.exe`
+- Local git repo, README, and private GitHub remote (`h2mCoreAi/BareNotes-app`; name `BareNotes` was already taken)
 
 ## Next step
 
