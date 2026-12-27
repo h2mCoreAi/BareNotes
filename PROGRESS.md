@@ -24,7 +24,7 @@ Milestone 6 is done. Milestone 7 has not started.
 
 ## Next step
 
-Milestone 7 is the next product step: classic editing. Do not start it until the public repo, license, and this handoff are pushed. Do not start images, print, session restore, or Linux.
+Milestone 7 is the next product step: classic editing. Milestone 6 is verified, so that is appropriate. Do not start images, print, session restore, or Linux.
 
 Build: `powershell -File tools\build-windows.ps1 -Config Release`
 
@@ -37,5 +37,5 @@ None.
 1. Read `AGENTS.md`, `PLAN.md`, and this file
 2. Read `.cursor/director/hire.md` before hiring
 3. Confirm `clang-cl`, `cmake`, and `ninja` are on PATH
-4. Do not start milestone 7 unless the user redirects
+4. Start milestone 7 only after the director confirms it; do not start later milestones
 5. Update these docs in the same turn as each locked decision or milestone change
