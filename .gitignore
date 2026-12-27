@@ -1,0 +1,12 @@
+/build/
+/out/
+/.vs/
+*.exe
+*.pdb
+*.ilk
+*.obj
+*.o
+*.lib
+*.exp
+CMakeUserPresets.json
+BareNotes.state/

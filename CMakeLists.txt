@@ -1,0 +1,74 @@
+cmake_minimum_required(VERSION 3.25)
+
+project(BareNotes LANGUAGES CXX)
+
+if(WIN32)
+  enable_language(RC)
+endif()
+
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+  message(FATAL_ERROR "BareNotes requires Clang/LLVM. Current compiler: ${CMAKE_CXX_COMPILER_ID}")
+endif()
+
+if(WIN32)
+  set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
+
+add_executable(BareNotes WIN32
+  src/core/app.cpp
+  src/core/document.cpp
+  src/core/encoding.cpp
+  src/core/gap_buffer.cpp
+  src/win/win_app.cpp
+  src/win/win_main.cpp
+)
+
+if(WIN32)
+  target_sources(BareNotes PRIVATE src/win/barenotes.rc)
+endif()
+
+target_include_directories(BareNotes PRIVATE
+  src
+)
+
+target_compile_definitions(BareNotes PRIVATE
+  UNICODE
+  _UNICODE
+  WIN32_LEAN_AND_MEAN
+  NOMINMAX
+)
+
+if(WIN32)
+  if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    target_compile_options(BareNotes PRIVATE
+      /W4
+      /utf-8
+      /permissive-
+    )
+    target_link_options(BareNotes PRIVATE
+      /SUBSYSTEM:WINDOWS
+      /MANIFEST:NO
+    )
+  else()
+    target_compile_options(BareNotes PRIVATE
+      -Wall
+      -Wextra
+      -Wpedantic
+    )
+  endif()
+
+  target_link_libraries(BareNotes PRIVATE
+    user32
+    gdi32
+    comdlg32
+  )
+endif()
+
+set_target_properties(BareNotes PROPERTIES
+  OUTPUT_NAME BareNotes
+  RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
+)

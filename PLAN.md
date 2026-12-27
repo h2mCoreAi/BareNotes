@@ -1,0 +1,306 @@
+# BareNotes plan
+
+## Goal
+
+Replace classic text Notepad. Do the plain-text Notepad job, paste and drop real images including Windows clipboard screenshots, and stay much lighter and faster so people would rather not use standard Notepad.
+
+Memory is a first-class constraint. Note files and image files stay simple on disk so a person or a coding agent can read them directly.
+
+## Non-goals
+
+- Windows 11 Markdown, spell check, writing tools, rich text, or any other note interpretation
+- Interpreting image marker lines as Markdown
+- A heavyweight GUI stack, web view, WinUI, Electron, or bundled runtime
+- Windows-only architecture or Windows-exclusive libraries in shared code
+- An installer, registry writes, or AppData as the home of notes
+- Assembly
+- Invented performance budgets
+
+## Classic Notepad target
+
+BareNotes must do this classic text Notepad set:
+
+- Plain text editing
+- New, open, save, and save as
+- Tabs; each tab is its own document
+- Cut, copy, and paste
+- Undo and redo
+- Find and replace
+- Go to line
+- Encoding: open and save ANSI, UTF-8, UTF-8 with BOM, UTF-16 LE, and UTF-16 BE; new notes default to UTF-8
+- Line endings: detect and keep CRLF, LF, and CR; the user can change them
+- Word wrap
+- Status bar: line, column, encoding, line endings, and zoom
+- Font and zoom
+- Time/Date insert
+- Print and page setup, including inline images
+- Unsaved-change prompts
+- Session restore and recent files
+- Command-line open of a file path
+- File associations the user can set; the app never installs them and never requires installation
+- `.LOG` first-line timestamp on open
+- Drag and drop of text files onto the window
+
+## What changed in this architecture pass
+
+Earlier locks that were too weak, and the replacement:
+
+- `notes.images\` used only the file stem. `notes.txt` and `notes.md` would share one folder. Images now live in `notes.txt.images\`, named from the full note file name.
+- A line `[[image:filename.ext]]` was always treated as an image. A typed or pasted line with that shape would vanish into a missing picture. A line is an image only when the sidecar file exists. Otherwise it is ordinary text.
+- Unsaved images were kept as bytes in the session with no disk rule. Unsaved and in-edit image bytes now live in a writable session folder and are memory-mapped or read on demand. The document holds names, not pixel buffers.
+- Clipboard-bitmap-to-PNG did not say who encodes. The Windows backend encodes with WIC. Shared code never calls WIC.
+- Decode-at-window-width was unspecified. The backend produces a scaled display bitmap for the current content width. Full-resolution pixels are not kept after that.
+- Save-beside-the-app conflicted with opening arbitrary Notepad files. Opened and saved files use the path the user chooses. Only app state, session, and still-unsaved notes default beside the executable.
+- Architecture was a four-line sketch. This file now specifies document model, storage, clipboard, memory lifetime, file I/O, and the Windows boundary.
+
+## Architecture
+
+Static C++17 binary. Shared core has no HWND, no COM, no WIC, no Win32 clipboard formats. The Windows backend owns the window, message loop, clipboard, drag-drop, WIC, printing, and file dialogs. Linux later implements the same platform interface.
+
+```
+src/core/       document, undo, find, encoding conversion, markers, save plan
+src/platform/   abstract window, input, clipboard, image codec, print, dialogs, paths
+src/win/        Win32 + WIC + GDI/DirectWrite backend
+src/linux/      later
+```
+
+Build: Clang/LLVM, CMake, Ninja. One executable. No DLL payload.
+
+### Platform interface
+
+Core talks to the backend only through these jobs:
+
+- Create the main window, tabs, menus, status bar, and caret
+- Deliver key, mouse, menu, drop, and clipboard events as portable commands
+- Read and write files and directories by UTF-8 path
+- Report the executable directory and a writable session directory
+- Open, read, and write the clipboard as typed payloads
+- Decode an image file to a scaled BGRA bitmap for a given pixel width, or fail
+- Encode a clipboard bitmap to PNG bytes
+- Print a laid-out page
+- Show open, save, font, and page-setup dialogs
+
+The backend may keep native handles. Core never stores them.
+
+## Document model
+
+Each tab owns one `Document`.
+
+In memory the document is UTF-8 text plus metadata:
+
+- Path, or empty if never saved
+- Encoding and BOM flag used for the next save
+- Line-ending style: CRLF, LF, or CR
+- Dirty flag
+- Caret and selection as UTF-8 byte offsets
+- Undo and redo stacks
+- Sidecar directory path, once known
+
+The text buffer is a gap buffer. One buffer per tab. No second full copy of the file for display.
+
+A line is a maximal run of UTF-8 ending at the document line break, or at end of file.
+
+A line is an image line only when all of these are true:
+
+- The whole line is exactly `[[image:FILENAME]]`
+- `FILENAME` is a single path segment: no slash, no backslash, no `..`
+- The file `FILENAME` exists in that document's sidecar directory
+
+Otherwise the line is ordinary text, even if it looks like a marker. The editor does not parse Markdown. It only recognizes that one whole-line form.
+
+Image lines occupy one logical line for caret, go-to-line, and the status bar. Layout gives that line the height of the scaled image, or of a placeholder.
+
+Sidecar directory:
+
+- Saved note `C:\work\notes.txt` uses `C:\work\notes.txt.images\`
+- The folder name is the note file name plus `.images`
+- Unsaved tab uses the session sidecar for that tab until first save
+
+Image file names created by BareNotes are `img-0001.png`, `img-0002.jpg`, and so on. Dropped files keep their original extension. Names never contain path separators.
+
+## Image storage
+
+Accepting images is as important as text editing.
+
+Intake:
+
+- Paste or drop any picture type, including a Windows clipboard screenshot
+- If original file bytes or PNG bytes exist, store those bytes unchanged
+- If the clipboard holds only a bitmap, the backend encodes PNG; that PNG is the stored original
+- Dropped image files are copied into the sidecar; original bytes and extension stay
+- Unknown types are stored; if decode fails, the image line shows a placeholder with the file name
+
+Display:
+
+- Images draw inline, scaled to the current content width
+- The sidecar file is the source of truth after the bytes have been written
+
+On-disk rules:
+
+- A saved note is a text file at the user-chosen path
+- Referenced images live only in that note's sidecar folder
+- The note records an image as one plain-text line `[[image:FILENAME]]`
+- A coding agent reads the text file and the sidecar files directly
+- Moving a note requires moving its sidecar folder with it
+
+Unsaved tabs:
+
+- Image bytes go to the session sidecar immediately
+- First save creates `name.ext.images\` beside the chosen note path and moves the referenced files there
+- Session copies of those files are then removed
+
+## Clipboard
+
+Windows formats the backend must read, in this order:
+
+1. `CF_HDROP` when every dropped or pasted path is an image file
+2. Registered `PNG`
+3. `CF_DIBV5`
+4. `CF_DIB`
+5. `CF_BITMAP`
+6. `CF_UNICODETEXT`
+7. `CF_TEXT`
+
+Paste:
+
+- If an image payload wins, insert image lines at the caret and do not also paste a text fallback from the same clipboard
+- Otherwise paste text
+- Text paste uses the document encoding rules only after the text is in the UTF-8 buffer; clipboard text arrives as Unicode from the backend
+
+Copy or cut from BareNotes:
+
+- Always put Unicode text on the clipboard
+- Image lines in the selection are copied as their `[[image:FILENAME]]` lines
+- If the selection is exactly one image line, also put PNG and DIB so Paint and similar apps can paste the picture
+- If the selection covers several images and the note is saved, also put `CF_HDROP` of those sidecar files
+
+Drop:
+
+- Text files open in tabs
+- Image files insert into the current note
+- A mixed drop opens the text files and inserts the images into the current note
+
+Linux later maps its own clipboard and drop types onto the same image-or-text payloads.
+
+## Memory lifetime
+
+Rules that implementation must keep:
+
+- One UTF-8 gap buffer per tab. No extra full-document copy for undo, layout, or save.
+- Undo records are operations: inserted or deleted UTF-8 slices, caret, and image file identity. Undo does not store decoded pixels.
+- After an image is written to the sidecar or session folder, the document keeps the file name and pixel size, not the compressed bytes, unless a save or undo still needs those bytes.
+- Decode only to the scaled display size for the current content width.
+- Keep scaled bitmaps only for image lines that intersect the visible client area, plus one screen of margin.
+- Hidden tabs drop every scaled bitmap. They keep the text buffer and metadata.
+- Clipboard intake may hold a native bitmap only until PNG or original bytes are written; then release it.
+- A 4K screenshot must not remain as a full-size decoded buffer after the scaled view exists.
+- Session restore stores paths and unsaved text, not decoded images.
+
+Working-set comparisons against Notepad happen in milestone 10. This plan states the lifetime rules, not numeric budgets.
+
+## File I/O
+
+Read:
+
+- Detect BOM first: UTF-8 BOM, UTF-16 LE BOM, UTF-16 BE BOM
+- Else if the bytes are valid UTF-8, treat as UTF-8
+- Else treat as ANSI in the system code page on Windows
+- Convert to UTF-8 in the gap buffer
+- Detect line endings from the first line break; mixed files keep that first style on save unless the user changes it
+- If the first line is `.LOG`, append the classic date-time stamp and a line break, then mark dirty
+
+Write:
+
+- Convert UTF-8 back to the document encoding
+- Write the chosen line endings
+- Atomic save: write a temp file in the same directory, then replace the note file
+- Write or refresh referenced sidecar files
+- After a successful save, delete sidecar files that the saved text no longer references, unless an undo record still needs those bytes; those files stay until that undo record is gone
+- If ANSI cannot represent a character, warn and do not silently replace it
+
+Paths:
+
+- Command line: each path argument opens in a tab
+- Opened files keep their paths
+- New notes stay untitled until save as
+- App settings, recent files, session, and unsaved session files live in `BareNotes.state\` beside the executable when that directory is writable
+- If the executable directory is not writable, that state folder falls back to the OS temp directory
+- Notes themselves are never forced into AppData
+
+`.LOG`, recent files, wrap, font, zoom, and window placement are state-file settings, not registry keys.
+
+## Editing, layout, and print
+
+- Word wrap is display-only
+- Font and zoom apply to the whole editor, not to ranges
+- Find and replace search the UTF-8 buffer, including marker lines as text
+- Layout walks visible lines only
+- Print uses page setup margins; text wraps to the printable width; images scale to that width
+- Unsaved close or exit prompts per dirty tab
+
+## Windows boundary
+
+Allowed only in `src/win/`:
+
+- Win32 window, menus, common controls, message loop
+- Clipboard, OLE or WM_DROPFILES drag-drop
+- WIC decode and PNG encode
+- GDI or DirectWrite text drawing
+- Common item dialogs
+- Printing
+- System code page conversion
+
+Forbidden in `src/core/` and `src/platform/`:
+
+- `windows.h`, COM, WIC, HWND, Win32 clipboard format constants
+- Any GUI toolkit
+
+WIC is a Windows component, not a bundled runtime. Shared code stays portable so the Linux backend can supply its own codec later.
+
+## Speed and memory checks
+
+BareNotes must beat the Notepad installed on the same machine. Measure both apps on that machine. Do not use invented budgets.
+
+On Windows, compare BareNotes with the installed Notepad for:
+
+1. Cold launch until an empty document accepts typing
+2. Working set of that empty window after it sits idle
+3. Open the same text file in both apps
+4. Working set after that file is open
+5. Paste the same clipboard screenshot into both apps, if Notepad accepts it; if Notepad refuses the image, record that and still measure BareNotes paste time and working set
+6. Working set with the pasted image visible
+7. Tab switch time with several notes open
+
+BareNotes passes when launch, open, paste, and tab switch are faster than Notepad, and when each measured working set is lower than Notepad. Record the raw numbers. Linux uses the same checks against a simple native text editor on that machine.
+
+## Locked stack and product rules
+
+- Windows x64 first; Linux later
+- Shared code stays portable; no Windows-exclusive libraries outside the Windows backend
+- 100% portable: no installation ever
+- C++17 and Clang/LLVM on Windows and Linux
+- Win32 on Windows, not WinUI
+- No web view, no bundled runtime, no assembly
+- Static, self-contained binaries
+- One process; tabs in a window; a second window is allowed
+- Handoff docs stay current at milestones
+- This chat is the director; employees do assigned work and report back
+- Standing employees: core-engineer, win-engineer, verifier, memory-reviewer
+
+## Milestones
+
+1. Documentation and handoff rules — done
+2. Confirm recommendations and lock remaining product decisions — done
+3. Rewrite the plan for classic Notepad plus images — done
+4. Architecture pass: document, storage, clipboard, memory, I/O, Windows boundary — done
+5. Project skeleton and Windows build — done
+6. Document model, gap buffer, Win32 window, tabs, open, save, encoding, line endings — in progress
+7. Classic editing: caret, selection, cut/copy/paste, undo/redo, find/replace, go to line, wrap, status bar, font, zoom, Time/Date, `.LOG`, dirty prompts
+8. Image intake, sidecar storage, markers, display scaling, image memory lifetime, mixed clipboard
+9. Print, session restore, recent files, command-line open, text-file drop
+10. Verify speed, memory, and on-disk files against Notepad
+11. Plan and add the Linux backend
+
+## Open questions
+
+None.

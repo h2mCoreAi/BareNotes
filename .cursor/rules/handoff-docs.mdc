@@ -1,0 +1,14 @@
+---
+description: Keep BareNotes handoff docs current at milestones
+alwaysApply: true
+---
+
+# Handoff docs
+
+Before work: read `AGENTS.md`, `PLAN.md`, and `PROGRESS.md`.
+
+This chat is the director. Hire employees per `AGENTS.md` and `.cursor/director/hire.md`.
+
+Update those docs in the same turn when a decision locks, a milestone changes, the next step changes, or the session is handing off.
+
+Implementation has started. Follow the next step in `PROGRESS.md`.
