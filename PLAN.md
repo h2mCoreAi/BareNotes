@@ -289,7 +289,7 @@ BareNotes passes when launch, open, paste, and tab switch are faster than Notepa
 
 ## Locked stack and product rules
 
-- Windows x64 first; Linux later. Linux is deferred and is not tonight's work
+- Windows x64 first; Linux later. Linux is deferred until milestone 10 is done
 - Shared code stays portable; no Windows-exclusive libraries outside the Windows backend
 - 100% portable: no installation ever
 - Public GitHub repo: `h2mCoreAi/BareNotes`
@@ -316,7 +316,7 @@ BareNotes passes when launch, open, paste, and tab switch are faster than Notepa
 8. Image intake, sidecar storage, markers, display scaling, image memory lifetime, mixed clipboard — done
 9. Print, session restore, recent files, command-line open, text-file drop — done
 10. Verify speed, memory, and on-disk files against Notepad — in progress
-11. Plan and add the Linux backend — deferred; not tonight
+11. Plan and add the Linux backend — deferred until milestone 10 is done
 
 ## Open questions
 
