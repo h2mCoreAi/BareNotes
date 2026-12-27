@@ -249,7 +249,8 @@ Paths:
 - Session is not rewritten on every keystroke. Write it on idle, tab change, save, exit, and shutdown
 - `persist_session()` only marks the session dirty. Windows idle, exit, and shutdown call `flush_session()`
 - `open_path` marks the session dirty. `new_tab`, `drop_paths`, tab change, save, exit, and shutdown still flush immediately
-- `remember_recent` still writes settings on open
+- `remember_recent` updates the in-memory recent list and marks settings dirty. It does not write `settings.txt` on open
+- Pending settings flush on the same idle, exit, and shutdown path as the session. Wrap, font, zoom, a missing recent-file cleanup, and exit may still write settings immediately
 - Launch must show a usable window before restoring a large previous session
 
 ## Windows boundary
@@ -317,8 +318,8 @@ BareNotes passes when launch, open, paste, and tab switch are faster than Notepa
 7. Classic editing: caret, selection, cut/copy/paste, undo/redo, find/replace, go to line, wrap, status bar, font, zoom, Time/Date, `.LOG`, dirty prompts — done
 8. Image intake, sidecar storage, markers, display scaling, image memory lifetime, mixed clipboard — done
 9. Print, session restore, recent files, command-line open, text-file drop — done
-10. Verify speed, memory, and on-disk files against Notepad — in progress
-11. Plan and add the Linux backend — deferred until milestone 10 is done
+10. Verify speed, memory, and on-disk files against Notepad — done
+11. Plan and add the Linux backend — next
 
 ## Open questions
 

@@ -123,6 +123,7 @@ class App {
   void remember_recent(std::string_view path);
   bool settings_loaded_ = false;
   bool session_dirty_ = false;
+  bool settings_dirty_ = false;
   bool startup_restored_ = false;
 };
 

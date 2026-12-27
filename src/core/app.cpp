@@ -1919,7 +1919,7 @@ void App::remember_recent(std::string_view path) {
   if (recent_files_.size() > kMaxRecent) {
     recent_files_.resize(kMaxRecent);
   }
-  save_settings();
+  settings_dirty_ = true;
 }
 
 void App::revert_tab(int index) {
@@ -1951,10 +1951,14 @@ bool App::restore_after_show() {
 }
 
 bool App::flush_session() {
-  if (!session_dirty_) {
-    return true;
+  bool ok = true;
+  if (session_dirty_ && !save_session()) {
+    ok = false;
   }
-  return save_session();
+  if (settings_dirty_ && !save_settings()) {
+    ok = false;
+  }
+  return ok;
 }
 
 void App::load_settings() {
@@ -2032,7 +2036,11 @@ bool App::save_settings() {
     append_bytes(out, path);
     append_bytes(out, "\n");
   }
-  return write_state_file(state_file_path("settings.txt"), out);
+  if (!write_state_file(state_file_path("settings.txt"), out)) {
+    return false;
+  }
+  settings_dirty_ = false;
+  return true;
 }
 
 std::string App::state_file_path(std::string_view name) const {

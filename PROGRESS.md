@@ -2,26 +2,31 @@
 
 ## Status
 
-Milestone 9 is done. Milestone 10 is in progress: BareNotes is not yet faster than the installed Notepad. Linux is deferred.
+Milestone 10 is done. BareNotes beat the installed Notepad on launch, open, paste, tab switch, and working set. On-disk note and sidecar files match the plan. Linux is next.
 
 ## Done
 
 - Product, architecture, and director/employee workflow locked
 - Public GitHub repo `h2mCoreAi/BareNotes`, MIT license, independent BareNotes identity
-- Milestone 6: gap buffer, encoding, line endings, tabs, open, save
-- Milestone 7: classic text editing
-- Milestone 8: image markers, sidecars, scaled display, mixed clipboard, sidecar cleanup
-- Milestone 9: print, page setup, session restore, recent files, command-line open, text-file drop, mixed drop
-- Session restore keeps unsaved text. Discard reverts only that tab
-- Speed pass: persist_session only marks dirty; restore_after_show runs after the window is shown; caret line/column are cached; UTF-8 LF open is bulk; open_path no longer flushes the session
-- Headless Release remeasure after that pass: 2000-line decode median 0.056 ms; 8000-line / 600 KB decode median 0.245 ms; `open_path` medians 4.982 ms and 5.303 ms. Decode is no longer the open bottleneck. `open_path` still tracks a flushed `save_settings` write from `remember_recent`
-- Tests stay in the background: no foreground GUI, focus stealing, SendKeys, or clipboard use while the user is on the machine
-- Milestones 7–9 and the first speed pass are committed and pushed to `h2mCoreAi/BareNotes` on `main`
+- Milestones 6–9: document model, classic editing, images, print, session restore, recent files, command-line open, drop
+- Speed pass: session and settings writes stay off the open path
+- Earlier Notepad numbers that restored missing temp files are invalid
+- Durable-file comparison, private desktop, Notepad session restored afterward, clipboard restored after paste:
+  - Empty launch median: BareNotes 70.886 ms, Notepad 252.636 ms
+  - Empty working set median: BareNotes 28151808 bytes, Notepad 135786496 bytes
+  - Open `measure-open.txt` median: BareNotes 126.217 ms, Notepad 615.731 ms
+  - Working set after open median: BareNotes 28069888 bytes, Notepad 137703424 bytes
+  - Paste of a 1920x1080 screenshot: BareNotes median 6.502 ms, working set 37523456 bytes. Notepad refused the image in 3/3 samples; character count stayed 28
+  - Tab switch median: BareNotes 8.540 ms across 4 tabs, Notepad 98.870 ms
+  - Check 1 timed until the empty window title was ready, not a typed key
+- On-disk check: saved notes stay plain text; image lines are `[[image:FILENAME]]`; sidecars use `note.ext.images\`; original image bytes stay; a marker with no sidecar file stays text
+- Durable test files remain in `%TEMP%\bn-m10-keep`
+- Tests stay in the background: no foreground GUI, focus stealing, SendKeys, or clipboard use unless the user allows it
 - Session handoff rule locked: wrap up on a summarized conversation, a wrap-up request, or a finished milestone. A new session can start with `continue`
 
 ## Next step
 
-Continue milestone 10 speed work. Stop `remember_recent` from flushing settings on open. `drop_paths` and `new_tab` still flush the session immediately. Then finish the Notepad comparison. Tests stay in the background. Do not start Linux.
+Plan the Linux backend. Do not start Linux implementation until that plan is written.
 
 Build: `powershell -File tools\build-windows.ps1 -Config Release`
 
@@ -35,6 +40,6 @@ None.
 2. Read `AGENTS.md`, `PLAN.md`, and this file
 3. Read `.cursor/director/hire.md` before hiring
 4. Confirm `clang-cl`, `cmake`, and `ninja` are on PATH
-5. Do not start milestone 10 GUI measurement while the user is on the machine
-6. Do not start Linux
+5. Do not steal focus. Use the desktop clipboard only when the user allows it
+6. Do not start Linux implementation before the Linux plan
 7. Update these docs in the same turn as each locked decision or milestone change
