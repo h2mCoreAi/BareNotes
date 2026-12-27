@@ -50,4 +50,4 @@ Update docs when any of these happen:
 `PROGRESS.md` holds current status, done work, blockers, and the exact next step.
 This file holds boot rules, director rules, and constraints only. Keep this file and `PROGRESS.md` short.
 
-When asking the user questions, always present them as a numbered list.
+Always number every question asked to the user. Use one numbered list, even for a single question. Do not ask unnumbered questions in prose.

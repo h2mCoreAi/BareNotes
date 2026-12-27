@@ -1,8 +1,18 @@
 ---
-description: Always number questions asked to the user
+description: Always number every question asked to the user
 alwaysApply: true
 ---
 
 # Numbered questions
 
-When asking the user questions, always present them as a numbered list.
+Always number every question you ask the user. This applies to all questions: decisions, clarifications, follow-ups, confirmations, and anything else that asks the user to answer.
+
+- Put every question in one numbered list: `1.`, `2.`, `3.`, and so on.
+- Number every question, even if there is only one.
+- Do not ask an unnumbered question in prose, a heading, a bullet, or a trailing sentence.
+- If you need more information, stop and ask with a numbered list.
+
+Example:
+
+1. Should I commit and push the handoff docs?
+2. Which license should BareNotes use?

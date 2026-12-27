@@ -2,7 +2,7 @@
 
 ## Status
 
-Milestone 5 is done. Milestone 6 is in progress: core and Windows implementations are integrated; verifier and memory-reviewer are checking the result.
+Milestone 6 is done. Milestone 7 has not started.
 
 ## Done
 
@@ -16,11 +16,15 @@ Milestone 5 is done. Milestone 6 is in progress: core and Windows implementation
 - Fresh `core-engineer` and `win-engineer` hired in parallel for milestone 6. Do not resume the stopped prior hires.
 - Milestone 6 core and Windows code landed. `gap_buffer.hpp` gained private storage because the locked header had none.
 - Integrated Release rebuild succeeded: `build\windows-clang-release\bin\BareNotes.exe`
-- Local git repo, README, and private GitHub remote (`h2mCoreAi/BareNotes-app`; name `BareNotes` was already taken)
+- Local git repo, README, MIT license, and public GitHub remote `h2mCoreAi/BareNotes`
+- Milestone 6: real gap buffer, encoding, line endings, tabs, open, save, Win32 menus and tabs, paint from gap-buffer spans
+- `gap_buffer.hpp` private storage locked; UTF-16 saves write a BOM
+- Independent Release rebuild, launch, and open/save round-trips passed for UTF-8, UTF-8 BOM, UTF-16 LE/BE, ANSI, CRLF, LF, and CR
+- Memory review: one gap buffer per tab; load/save/paint copies are temporaries
 
 ## Next step
 
-Wait for `verifier` and `memory-reviewer`. Then record the real milestone 6 result and the next step. Do not start milestone 7.
+Milestone 7 is the next product step: classic editing. Do not start it until the public repo, license, and this handoff are pushed. Do not start images, print, session restore, or Linux.
 
 Build: `powershell -File tools\build-windows.ps1 -Config Release`
 
@@ -33,5 +37,5 @@ None.
 1. Read `AGENTS.md`, `PLAN.md`, and this file
 2. Read `.cursor/director/hire.md` before hiring
 3. Confirm `clang-cl`, `cmake`, and `ninja` are on PATH
-4. If verifier or memory-reviewer have not reported, wait for them; otherwise update this file with the milestone 6 result and next step
+4. Do not start milestone 7 unless the user redirects
 5. Update these docs in the same turn as each locked decision or milestone change

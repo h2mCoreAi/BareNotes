@@ -16,6 +16,10 @@ The Windows build needs `clang-cl`, `cmake`, `ninja`, and MSVC/Windows SDK libra
 
 ## Status
 
-Milestones 1–5 are done. Milestone 6 is in progress: document model, gap buffer, window, tabs, open, save, encoding, and line endings.
+Milestones 1–6 are done: document model, gap buffer, window, tabs, open, save, encoding, and line endings. Classic editing is next.
 
 See `PLAN.md` for architecture.
+
+## License
+
+MIT. You may fork, copy, modify, and redistribute BareNotes. The official project is maintained at [h2mCoreAi/BareNotes](https://github.com/h2mCoreAi/BareNotes).

@@ -96,7 +96,7 @@ In memory the document is UTF-8 text plus metadata:
 - Undo and redo stacks
 - Sidecar directory path, once known
 
-The text buffer is a gap buffer. One buffer per tab. No second full copy of the file for display.
+The text buffer is a gap buffer. One buffer per tab. No second full copy of the file for display. `GapBuffer` keeps private storage in the header because the implementation owns one allocation per buffer.
 
 A line is a maximal run of UTF-8 ending at the document line break, or at end of file.
 
@@ -207,6 +207,7 @@ Read:
 - Else treat as ANSI in the system code page on Windows
 - Convert to UTF-8 in the gap buffer
 - Detect line endings from the first line break; mixed files keep that first style on save unless the user changes it
+- UTF-16 LE and UTF-16 BE saves write a BOM so a later open can detect the encoding
 - If the first line is `.LOG`, append the classic date-time stamp and a line break, then mark dirty
 
 Write:
@@ -278,6 +279,8 @@ BareNotes passes when launch, open, paste, and tab switch are faster than Notepa
 - Windows x64 first; Linux later
 - Shared code stays portable; no Windows-exclusive libraries outside the Windows backend
 - 100% portable: no installation ever
+- Public GitHub repo: `h2mCoreAi/BareNotes`
+- MIT license: people may fork, copy, modify, and redistribute; the official project stays maintained here
 - C++17 and Clang/LLVM on Windows and Linux
 - Win32 on Windows, not WinUI
 - No web view, no bundled runtime, no assembly
@@ -294,7 +297,7 @@ BareNotes passes when launch, open, paste, and tab switch are faster than Notepa
 3. Rewrite the plan for classic Notepad plus images — done
 4. Architecture pass: document, storage, clipboard, memory, I/O, Windows boundary — done
 5. Project skeleton and Windows build — done
-6. Document model, gap buffer, Win32 window, tabs, open, save, encoding, line endings — in progress
+6. Document model, gap buffer, Win32 window, tabs, open, save, encoding, line endings — done
 7. Classic editing: caret, selection, cut/copy/paste, undo/redo, find/replace, go to line, wrap, status bar, font, zoom, Time/Date, `.LOG`, dirty prompts
 8. Image intake, sidecar storage, markers, display scaling, image memory lifetime, mixed clipboard
 9. Print, session restore, recent files, command-line open, text-file drop
