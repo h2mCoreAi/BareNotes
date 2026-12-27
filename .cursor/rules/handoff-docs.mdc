@@ -12,3 +12,5 @@ This chat is the director. Hire employees per `AGENTS.md` and `.cursor/director/
 Update those docs in the same turn when a decision locks, a milestone changes, the next step changes, or the session is handing off.
 
 Implementation has started. Follow the next step in `PROGRESS.md`.
+
+A new session can start with `continue`. Boot from the docs and do that next step. Do not ask for a recap.

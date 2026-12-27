@@ -17,6 +17,7 @@ Milestone 9 is done. Milestone 10 is in progress: BareNotes is not yet faster th
 - Headless Release remeasure after that pass: 2000-line decode median 0.056 ms; 8000-line / 600 KB decode median 0.245 ms; `open_path` medians 4.982 ms and 5.303 ms. Decode is no longer the open bottleneck. `open_path` still tracks a flushed `save_settings` write from `remember_recent`
 - Tests stay in the background: no foreground GUI, focus stealing, SendKeys, or clipboard use while the user is on the machine
 - Milestones 7–9 and the first speed pass are committed and pushed to `h2mCoreAi/BareNotes` on `main`
+- Session handoff rule locked: wrap up on a summarized conversation, a wrap-up request, or a finished milestone. A new session can start with `continue`
 
 ## Next step
 
@@ -30,9 +31,10 @@ None.
 
 ## Resume checklist
 
-1. Read `AGENTS.md`, `PLAN.md`, and this file
-2. Read `.cursor/director/hire.md` before hiring
-3. Confirm `clang-cl`, `cmake`, and `ninja` are on PATH
-4. Do not start milestone 10 GUI measurement while the user is on the machine
-5. Do not start Linux
-6. Update these docs in the same turn as each locked decision or milestone change
+1. A new session can start with `continue`
+2. Read `AGENTS.md`, `PLAN.md`, and this file
+3. Read `.cursor/director/hire.md` before hiring
+4. Confirm `clang-cl`, `cmake`, and `ninja` are on PATH
+5. Do not start milestone 10 GUI measurement while the user is on the machine
+6. Do not start Linux
+7. Update these docs in the same turn as each locked decision or milestone change

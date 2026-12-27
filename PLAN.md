@@ -301,6 +301,8 @@ BareNotes passes when launch, open, paste, and tab switch are faster than Notepa
 - Static, self-contained binaries
 - One process; tabs in a window; a second window is allowed
 - Handoff docs stay current at milestones
+- Session handoff uses only checkable triggers: summarized conversation, wrap-up request, or a finished milestone
+- A new session can start with `continue` and resume from the handoff docs
 - This chat is the director; employees do assigned work and report back
 - Standing employees: core-engineer, win-engineer, verifier, memory-reviewer
 

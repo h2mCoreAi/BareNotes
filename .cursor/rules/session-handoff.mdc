@@ -1,0 +1,23 @@
+---
+description: Wrap up and hand off when a checkable session trigger fires
+alwaysApply: true
+---
+
+# Session handoff
+
+I cannot measure context fill. Do not claim a percentage.
+
+Wrap up when any of these happen:
+
+- The conversation has been summarized
+- The user asks to wrap up or start a new session
+- A milestone finishes
+
+Handoff:
+
+1. Stop starting new work
+2. Finish `AGENTS.md`, `PLAN.md`, and `PROGRESS.md` so the next session can resume from those files alone
+3. Tell the user the next session can start with `continue`
+4. Ask whether to commit and push
+
+A new session that says `continue`, `continue work from the previous session`, or similar must boot from the docs and do the next step in `PROGRESS.md`. Do not ask for a recap.

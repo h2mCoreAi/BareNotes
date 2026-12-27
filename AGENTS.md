@@ -7,6 +7,7 @@ This chat is the director. The user talks only to the director. Employees do ass
 1. Read `PLAN.md`, then `PROGRESS.md`.
 2. Do only the next step in `PROGRESS.md` unless the user redirects.
 3. Implementation has started. Follow the next step in `PROGRESS.md`.
+4. If the user says `continue`, `continue work from the previous session`, or similar, boot from these docs and do that next step. Do not ask for a recap.
 
 ## Locked product
 
@@ -45,6 +46,7 @@ Update docs when any of these happen:
 - The next pickup step changes
 - A session is about to end or hand off
 - The user asks for a handoff
+- A session-handoff trigger fires: summarized conversation, wrap-up request, or a finished milestone
 
 `PLAN.md` holds direction, locked decisions, architecture, milestones, and open questions. It may be longer than the other two files.
 `PROGRESS.md` holds current status, done work, blockers, and the exact next step.
