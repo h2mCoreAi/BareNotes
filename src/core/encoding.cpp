@@ -2,6 +2,8 @@
 
 #include "platform/platform.hpp"
 
+#include <cstdint>
+#include <cstring>
 #include <string>
 
 namespace bn {
@@ -78,10 +80,30 @@ bool utf8_next(std::string_view text, std::size_t& i, std::uint32_t& cp) {
   return false;
 }
 
+bool ascii_run(std::string_view text, std::size_t& i) {
+  const auto* bytes = reinterpret_cast<const unsigned char*>(text.data());
+  const std::size_t n = text.size();
+  while (i + 8 <= n) {
+    std::uint64_t word = 0;
+    std::memcpy(&word, bytes + i, 8);
+    if ((word & 0x8080808080808080ULL) != 0) {
+      break;
+    }
+    i += 8;
+  }
+  while (i < n && bytes[i] < 0x80) {
+    ++i;
+  }
+  return i >= n;
+}
+
 bool utf8_valid(std::string_view text) {
   std::size_t i = 0;
   std::uint32_t cp = 0;
   while (i < text.size()) {
+    if (ascii_run(text, i)) {
+      return true;
+    }
     if (!utf8_next(text, i, cp)) {
       return false;
     }
@@ -175,28 +197,40 @@ bool utf8_to_utf16_bytes(std::string_view utf8, bool le, std::vector<std::uint8_
 
 void normalize_newlines(std::string_view in, std::string& out, LineEnding& ending) {
   ending = LineEnding::Crlf;
-  bool found = false;
   out.clear();
+  const std::size_t first_cr = in.find('\r');
+  if (first_cr == std::string_view::npos) {
+    out.assign(in.begin(), in.end());
+    if (in.find('\n') != std::string_view::npos) {
+      ending = LineEnding::Lf;
+    }
+    return;
+  }
+
+  const std::size_t first_lf = in.find('\n');
+  if (first_lf == std::string_view::npos) {
+    ending = LineEnding::Cr;
+  } else if (first_cr < first_lf) {
+    ending = (first_cr + 1 == first_lf) ? LineEnding::Crlf : LineEnding::Cr;
+  } else {
+    ending = LineEnding::Lf;
+  }
+
   out.reserve(in.size());
-  for (std::size_t i = 0; i < in.size(); ++i) {
-    const char c = in[i];
-    if (c == '\r') {
-      if (!found) {
-        found = true;
-        ending = (i + 1 < in.size() && in[i + 1] == '\n') ? LineEnding::Crlf : LineEnding::Cr;
-      }
-      out.push_back('\n');
-      if (i + 1 < in.size() && in[i + 1] == '\n') {
-        ++i;
-      }
-    } else if (c == '\n') {
-      if (!found) {
-        found = true;
-        ending = LineEnding::Lf;
-      }
-      out.push_back('\n');
-    } else {
-      out.push_back(c);
+  std::size_t i = 0;
+  while (i < in.size()) {
+    const std::size_t cr = in.find('\r', i);
+    if (cr == std::string_view::npos) {
+      out.append(in.data() + i, in.size() - i);
+      break;
+    }
+    if (cr > i) {
+      out.append(in.data() + i, cr - i);
+    }
+    out.push_back('\n');
+    i = cr + 1;
+    if (i < in.size() && in[i] == '\n') {
+      ++i;
     }
   }
 }
@@ -263,8 +297,7 @@ DecodeResult decode_bytes(const std::vector<std::uint8_t>& bytes, Platform& plat
   }
 
   const std::string_view raw = as_view(bytes, 0);
-  if (utf8_valid(raw)) {
-    finish_decode(raw, Encoding::Utf8, result);
+  if (finish_decode(raw, Encoding::Utf8, result)) {
     return result;
   }
 

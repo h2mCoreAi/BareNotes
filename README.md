@@ -1,8 +1,8 @@
 # BareNotes
 
-BareNotes is a classic text Notepad replacement. Images are as important as text, including Windows clipboard screenshots.
+BareNotes is a fast, portable plain-text editor. Images are as important as text, including Windows clipboard screenshots.
 
-There is no Markdown, rich text, spell check, or writing tools. The app is much lighter and faster than Notepad. Memory is a first-class constraint.
+There is no Markdown, rich text, spell check, or writing tools. Memory is a first-class constraint. BareNotes is an independent project and is not affiliated with Microsoft.
 
 Windows x64 comes first; Linux later. The stack is C++17 and Clang/LLVM. The Windows UI is Win32, not WinUI. There is no web view and no bundled runtime. BareNotes is 100% portable: no installation ever.
 
@@ -16,7 +16,7 @@ The Windows build needs `clang-cl`, `cmake`, `ninja`, and MSVC/Windows SDK libra
 
 ## Status
 
-Milestones 1–6 are done: document model, gap buffer, window, tabs, open, save, encoding, and line endings. Classic editing is next.
+Milestones 1–9 are done: classic text editing, inline images, print, session restore, recent files, command-line open, and file drop. Speed work is in progress so BareNotes can beat the installed Notepad. Linux is later.
 
 See `PLAN.md` for architecture.
 

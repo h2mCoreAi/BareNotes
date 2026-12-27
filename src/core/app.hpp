@@ -2,6 +2,7 @@
 
 #include "core/document.hpp"
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -28,19 +29,101 @@ class App {
 
   void new_tab();
   bool open_path(std::string_view path);
+  void open_startup_paths(const std::vector<std::string>& paths);
+  void drop_paths(const std::vector<std::string>& paths);
+  const std::vector<std::string>& recent_files() const { return recent_files_; }
+  bool open_recent(int index);
+  bool save_session();
+  bool restore_session();
+  bool restore_after_show();
+  bool flush_session();
   bool open_dialog();
   bool save_active();
   bool save_active_as_dialog();
   bool save_active_as(std::string_view path);
+  bool request_close_tab(int index);
+  bool request_exit();
   void close_tab(int index);
   void select_tab(int index);
 
+  void insert_text(std::string_view utf8);
+  void insert_newline();
+  void backspace();
+  void delete_forward();
+  void set_caret(std::size_t pos, bool extend_selection);
+  void select_all();
+  void cut();
+  void copy();
+  void paste();
+  bool insert_image_bytes(std::string_view filename_hint, const std::vector<std::uint8_t>& bytes);
+  bool insert_image_file(std::string_view source_path);
+  bool is_image_line(int tab_index, int line) const;
+  std::string image_line_path(int tab_index, int line) const;
+  void undo();
+  void redo();
+
+  bool find_next(std::string_view needle, bool match_case, bool search_down);
+  bool replace_next(std::string_view needle, std::string_view replacement, bool match_case);
+  int replace_all(std::string_view needle, std::string_view replacement, bool match_case);
+  bool go_to_line(int line);
+
+  bool wrap() const { return wrap_; }
+  void set_wrap(bool wrap);
+  const std::string& font_family() const { return font_family_; }
+  int font_size() const { return font_size_; }
+  void set_font(std::string family, int size);
+  int zoom() const { return zoom_; }
+  void set_zoom(int percent);
+
+  void set_encoding(Encoding encoding);
+  void set_line_ending(LineEnding line_ending);
+  void insert_time_date();
+
+  int caret_line() const;
+  int caret_column() const;
+  std::string status_text() const;
+
  private:
   bool write_document(Document& document, std::string_view path);
+  bool confirm_save_tab(int index);
+  void revert_tab(int index);
+  void persist_session();
+  void assign_session_sidecar(Document& document);
+  void load_settings();
+  bool save_settings();
+  std::string state_file_path(std::string_view name) const;
+  bool write_state_file(std::string_view path, const std::vector<std::uint8_t>& bytes);
+  bool read_state_file(std::string_view path, std::vector<std::uint8_t>& bytes) const;
+  bool load_saved_tab(Document& document, std::string_view path);
+  int find_open_path(std::string_view path) const;
+  bool path_looks_like_image(std::string_view path) const;
+  bool ensure_document_sidecar(Document& document);
+  bool migrate_sidecar(
+      const Document& document,
+      std::string_view source_dir,
+      std::string_view note_path);
+  void cleanup_sidecar_after_save(
+      const Document& document,
+      std::string_view source_dir,
+      std::string_view dest_dir);
+  std::string allocate_image_name(const Document& document, std::string_view extension) const;
+  bool store_image_bytes(Document& document, std::string_view filename, const std::uint8_t* data, std::size_t size);
+  bool insert_image_marker(Document& document, std::string_view filename);
+  bool png_bytes_for_image(std::string_view path, std::vector<std::uint8_t>& png) const;
 
   Platform& platform_;
   std::vector<Document> tabs_;
   int active_ = 0;
+  bool wrap_ = false;
+  std::string font_family_ = "Consolas";
+  int font_size_ = 11;
+  int zoom_ = 100;
+  int next_unsaved_id_ = 1;
+  std::vector<std::string> recent_files_;
+  void remember_recent(std::string_view path);
+  bool settings_loaded_ = false;
+  bool session_dirty_ = false;
+  bool startup_restored_ = false;
 };
 
 int run_app(Platform& platform);

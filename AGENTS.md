@@ -10,7 +10,7 @@ This chat is the director. The user talks only to the director. Employees do ass
 
 ## Locked product
 
-Classic text Notepad replacement. Images are as important as text, including Windows clipboard screenshots. No Markdown, rich text, spell check, or writing tools. Much lighter and faster than Notepad; memory is a first-class constraint. Windows x64 first; Linux next. C++17 and Clang/LLVM. Win32 on Windows, not WinUI. No web view and no bundled runtime. Shared code stays portable. 100% portable: no installation ever.
+Fast portable plain-text editor with first-class images, including Windows clipboard screenshots. Own product identity: no Microsoft or Notepad branding. No Markdown, rich text, spell check, or writing tools. Much lighter and faster than the installed Notepad; memory is a first-class constraint. Windows x64 first; Linux next. C++17 and Clang/LLVM. Win32 on Windows, not WinUI. No web view and no bundled runtime. Shared code stays portable. 100% portable: no installation ever.
 
 Follow the architecture in `PLAN.md`: UTF-8 gap buffer per tab; image line only when `[[image:FILENAME]]` names an existing file in `note.ext.images\`; WIC and Win32 stay in the Windows backend; decode to scaled display size; keep originals on disk.
 
@@ -51,3 +51,5 @@ Update docs when any of these happen:
 This file holds boot rules, director rules, and constraints only. Keep this file and `PROGRESS.md` short.
 
 Always number every question asked to the user. Use one numbered list, even for a single question. Do not ask unnumbered questions in prose.
+
+Tests must not interrupt the user. No foreground GUI launches, focus stealing, SendKeys, or clipboard use unless the user asked to see the app.

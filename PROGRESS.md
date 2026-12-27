@@ -2,29 +2,24 @@
 
 ## Status
 
-Milestone 6 is done. Milestone 7 has not started.
+Milestone 9 is done. Milestone 10 is in progress: BareNotes is not yet faster than the installed Notepad. Linux is deferred.
 
 ## Done
 
 - Product, architecture, and director/employee workflow locked
-- Toolchain: LLVM/Clang 23.1.7, Kitware CMake 4.5.2, Ninja 1.13.2
-- User PATH includes `C:\Program Files\LLVM\bin`, `C:\Program Files\CMake\bin`, and official Ninja
-- Clang Windows skeleton builds and launches `BareNotes.exe`
-- Standing employees: `core-engineer`, `win-engineer`, `verifier`, `memory-reviewer`
-- Milestone 6 headers locked: `GapBuffer`, `Document`, encoding, `App`, expanded `Platform`
-- Untitled default locked for milestone 6: UTF-8, CRLF
-- Fresh `core-engineer` and `win-engineer` hired in parallel for milestone 6. Do not resume the stopped prior hires.
-- Milestone 6 core and Windows code landed. `gap_buffer.hpp` gained private storage because the locked header had none.
-- Integrated Release rebuild succeeded: `build\windows-clang-release\bin\BareNotes.exe`
-- Local git repo, README, MIT license, and public GitHub remote `h2mCoreAi/BareNotes`
-- Milestone 6: real gap buffer, encoding, line endings, tabs, open, save, Win32 menus and tabs, paint from gap-buffer spans
-- `gap_buffer.hpp` private storage locked; UTF-16 saves write a BOM
-- Independent Release rebuild, launch, and open/save round-trips passed for UTF-8, UTF-8 BOM, UTF-16 LE/BE, ANSI, CRLF, LF, and CR
-- Memory review: one gap buffer per tab; load/save/paint copies are temporaries
+- Public GitHub repo `h2mCoreAi/BareNotes`, MIT license, independent BareNotes identity
+- Milestone 6: gap buffer, encoding, line endings, tabs, open, save
+- Milestone 7: classic text editing
+- Milestone 8: image markers, sidecars, scaled display, mixed clipboard, sidecar cleanup
+- Milestone 9: print, page setup, session restore, recent files, command-line open, text-file drop, mixed drop
+- Session restore keeps unsaved text. Discard reverts only that tab
+- Speed pass: persist_session only marks dirty; restore_after_show runs after the window is shown; caret line/column are cached; UTF-8 LF open is bulk; open_path no longer flushes the session
+- Headless Release remeasure after that pass: 2000-line decode median 0.056 ms; 8000-line / 600 KB decode median 0.245 ms; `open_path` medians 4.982 ms and 5.303 ms. Decode is no longer the open bottleneck. `open_path` still tracks a flushed `save_settings` write from `remember_recent`
+- Tests stay in the background: no foreground GUI, focus stealing, SendKeys, or clipboard use while the user is on the machine
 
 ## Next step
 
-Milestone 7 is the next product step: classic editing. Milestone 6 is verified, so that is appropriate. Do not start images, print, session restore, or Linux.
+Continue milestone 10 speed work. Stop `remember_recent` from flushing settings on open. `drop_paths` and `new_tab` still flush the session immediately. Then finish the Notepad comparison. Tests stay in the background. Do not start Linux.
 
 Build: `powershell -File tools\build-windows.ps1 -Config Release`
 
@@ -37,5 +32,6 @@ None.
 1. Read `AGENTS.md`, `PLAN.md`, and this file
 2. Read `.cursor/director/hire.md` before hiring
 3. Confirm `clang-cl`, `cmake`, and `ninja` are on PATH
-4. Start milestone 7 only after the director confirms it; do not start later milestones
-5. Update these docs in the same turn as each locked decision or milestone change
+4. Do not start milestone 10 GUI measurement while the user is on the machine
+5. Do not start Linux
+6. Update these docs in the same turn as each locked decision or milestone change

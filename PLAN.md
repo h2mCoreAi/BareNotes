@@ -2,7 +2,9 @@
 
 ## Goal
 
-Replace classic text Notepad. Do the plain-text Notepad job, paste and drop real images including Windows clipboard screenshots, and stay much lighter and faster so people would rather not use standard Notepad.
+Be a fast, portable plain-text editor with first-class images, including Windows clipboard screenshots. Cover the classic text-editor jobs people expect, and stay much lighter and faster than the Notepad installed on the same machine.
+
+BareNotes is its own product. It is not Microsoft Notepad, not affiliated with Microsoft, and must not copy Microsoft branding, icons, code, or help text. Shared editing commands such as Open, Save, Find, and Word Wrap are ordinary editor functions.
 
 Memory is a first-class constraint. Note files and image files stay simple on disk so a person or a coding agent can read them directly.
 
@@ -15,10 +17,11 @@ Memory is a first-class constraint. Note files and image files stay simple on di
 - An installer, registry writes, or AppData as the home of notes
 - Assembly
 - Invented performance budgets
+- Microsoft Notepad branding, icons, copied UI assets, or any claim that BareNotes is Notepad or a Microsoft product
 
-## Classic Notepad target
+## Classic editing target
 
-BareNotes must do this classic text Notepad set:
+BareNotes must do this classic text-editing set:
 
 - Plain text editing
 - New, open, save, and save as
@@ -178,7 +181,7 @@ Drop:
 
 - Text files open in tabs
 - Image files insert into the current note
-- A mixed drop opens the text files and inserts the images into the current note
+- A mixed drop opens the text files and inserts the images into the current note. Text-file drop and mixed drop land in milestone 9.
 
 Linux later maps its own clipboard and drop types onto the same image-or-text payloads.
 
@@ -188,13 +191,16 @@ Rules that implementation must keep:
 
 - One UTF-8 gap buffer per tab. No extra full-document copy for undo, layout, or save.
 - Undo records are operations: inserted or deleted UTF-8 slices, caret, and image file identity. Undo does not store decoded pixels.
-- After an image is written to the sidecar or session folder, the document keeps the file name and pixel size, not the compressed bytes, unless a save or undo still needs those bytes.
+- After an image is written to the sidecar or session folder, the document keeps the file name, not the compressed bytes, unless a save or undo still needs those bytes. Pixel size may be read from the sidecar on demand.
 - Decode only to the scaled display size for the current content width.
 - Keep scaled bitmaps only for image lines that intersect the visible client area, plus one screen of margin.
 - Hidden tabs drop every scaled bitmap. They keep the text buffer and metadata.
 - Clipboard intake may hold a native bitmap only until PNG or original bytes are written; then release it.
 - A 4K screenshot must not remain as a full-size decoded buffer after the scaled view exists.
 - Session restore stores paths and unsaved text, not decoded images.
+- Exit still prompts per dirty tab. Save writes the file. Discard reverts that tab only. Cancel aborts exit.
+- After a completed exit, the session keeps any remaining unsaved text. Session is also written during editing so a crash can restore unsaved text.
+- Window placement restore is not required to close milestone 9.
 
 Working-set comparisons against Notepad happen in milestone 10. This plan states the lifetime rules, not numeric budgets.
 
@@ -238,6 +244,13 @@ Paths:
 - Layout walks visible lines only
 - Print uses page setup margins; text wraps to the printable width; images scale to that width
 - Unsaved close or exit prompts per dirty tab
+- Undo or redo back to the last saved text, encoding, and line endings clears the dirty flag
+- Layout walking the document for wrap and scrollbars is accepted in milestone 7; later speed work may limit that walk to visible lines
+- Session is not rewritten on every keystroke. Write it on idle, tab change, save, exit, and shutdown
+- `persist_session()` only marks the session dirty. Windows idle, exit, and shutdown call `flush_session()`
+- `open_path` marks the session dirty. `new_tab`, `drop_paths`, tab change, save, exit, and shutdown still flush immediately
+- `remember_recent` still writes settings on open
+- Launch must show a usable window before restoring a large previous session
 
 ## Windows boundary
 
@@ -276,10 +289,11 @@ BareNotes passes when launch, open, paste, and tab switch are faster than Notepa
 
 ## Locked stack and product rules
 
-- Windows x64 first; Linux later
+- Windows x64 first; Linux later. Linux is deferred and is not tonight's work
 - Shared code stays portable; no Windows-exclusive libraries outside the Windows backend
 - 100% portable: no installation ever
 - Public GitHub repo: `h2mCoreAi/BareNotes`
+- Own name, icon, About text, and window identity. No Microsoft or Notepad branding in the product UI
 - MIT license: people may fork, copy, modify, and redistribute; the official project stays maintained here
 - C++17 and Clang/LLVM on Windows and Linux
 - Win32 on Windows, not WinUI
@@ -298,11 +312,11 @@ BareNotes passes when launch, open, paste, and tab switch are faster than Notepa
 4. Architecture pass: document, storage, clipboard, memory, I/O, Windows boundary — done
 5. Project skeleton and Windows build — done
 6. Document model, gap buffer, Win32 window, tabs, open, save, encoding, line endings — done
-7. Classic editing: caret, selection, cut/copy/paste, undo/redo, find/replace, go to line, wrap, status bar, font, zoom, Time/Date, `.LOG`, dirty prompts
-8. Image intake, sidecar storage, markers, display scaling, image memory lifetime, mixed clipboard
-9. Print, session restore, recent files, command-line open, text-file drop
-10. Verify speed, memory, and on-disk files against Notepad
-11. Plan and add the Linux backend
+7. Classic editing: caret, selection, cut/copy/paste, undo/redo, find/replace, go to line, wrap, status bar, font, zoom, Time/Date, `.LOG`, dirty prompts — done
+8. Image intake, sidecar storage, markers, display scaling, image memory lifetime, mixed clipboard — done
+9. Print, session restore, recent files, command-line open, text-file drop — done
+10. Verify speed, memory, and on-disk files against Notepad — in progress
+11. Plan and add the Linux backend — deferred; not tonight
 
 ## Open questions
 

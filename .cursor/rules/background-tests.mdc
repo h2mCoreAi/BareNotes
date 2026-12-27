@@ -1,0 +1,14 @@
+---
+description: Keep tests from interrupting the user
+alwaysApply: true
+---
+
+# Background tests
+
+The user may be gaming or otherwise using the machine. Tests must not interrupt them.
+
+- Do not launch BareNotes or any GUI window unless the user asked to see it.
+- Do not SendKeys, AppActivate, SetForegroundWindow, or otherwise steal focus.
+- Do not read or write the desktop clipboard during automated tests.
+- Prefer Release builds and headless core tests that create no windows.
+- If a GUI check is truly required, run it only when the user is not using the machine, and never in the foreground.

@@ -3,6 +3,14 @@
 #include "platform/platform.hpp"
 
 #include <windows.h>
+#include <commdlg.h>
+#include <shellapi.h>
+#include <shlobj.h>
+
+#include <cstddef>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace bn {
 
@@ -10,10 +18,11 @@ class App;
 
 class WinPlatform final : public Platform {
  public:
-  WinPlatform(HINSTANCE instance, int show_command);
+  WinPlatform(HINSTANCE instance, int show_command, PWSTR command_line);
   ~WinPlatform() override;
 
   int run(App& app) override;
+  std::vector<std::string> startup_paths() const override;
 
   std::string executable_dir() const override;
   std::string session_dir() const override;
@@ -23,40 +32,154 @@ class WinPlatform final : public Platform {
   bool replace_file(std::string_view temp_path, std::string_view dest_path) const override;
   bool file_exists(std::string_view path) const override;
   bool create_directories(std::string_view path) const override;
+  bool delete_file(std::string_view path) const override;
+  bool list_files(std::string_view directory, std::vector<std::string>& names) const override;
 
   bool show_open_dialog(std::string& path) const override;
   bool show_save_dialog(std::string_view suggested_name, std::string& path) const override;
+  SavePrompt show_save_prompt(std::string_view document_title) const override;
+  bool show_font_dialog(std::string& family, int& size) const override;
   void show_error(std::string_view message) const override;
+  std::string local_datetime_stamp() const override;
 
   bool ansi_to_utf8(std::string_view ansi, std::string& utf8) const override;
   bool utf8_to_ansi(std::string_view utf8, std::string& ansi, bool& lossy) const override;
 
   ClipboardPayload read_clipboard() const override;
   bool write_clipboard_text(std::string_view text) const override;
+  bool write_clipboard_image(
+      std::string_view text,
+      const std::vector<std::uint8_t>& png,
+      const std::vector<std::string>& file_paths) const override;
+  bool read_image_size(std::string_view path, int& width, int& height) const override;
 
   bool decode_image_scaled(std::string_view path, int pixel_width, ScaledBitmap& out) const override;
   bool encode_png(const ScaledBitmap& bitmap, std::vector<std::uint8_t>& out) const override;
+  bool encode_png_from_file(std::string_view path, std::vector<std::uint8_t>& out) const override;
+
+  bool show_page_setup() override;
+  bool print_document(App& app) override;
 
  private:
   static LRESULT CALLBACK window_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam);
+  static INT_PTR CALLBACK goto_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam);
 
   LRESULT handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam);
   void layout();
   void refresh_chrome();
+  void flush_session();
+  void restore_visible_session();
+  void after_edit();
+  void after_caret();
   void sync_tabs();
+  void update_status();
+  void update_menus();
+  void update_window_title();
   void paint(HDC hdc, const RECT& client);
   int tab_bar_height() const;
+  int status_bar_height() const;
   int dpi() const;
   void ensure_font();
   void destroy_font();
+  RECT editor_rect() const;
+  int line_height(HDC hdc) const;
+  int wrap_width() const;
+  void invalidate_layout();
+  void ensure_layout();
+  void refine_visible_metrics();
+  void schedule_metrics_pass();
+  void complete_metrics_chunk();
+  void rebuild_layout_ys();
+  void update_scrollbars();
+  void scroll_caret_into_view();
+  void update_system_caret();
+  void create_system_caret();
+  void destroy_system_caret();
+  void invalidate_editor();
+  void schedule_session_flush();
+  std::size_t hit_test(int x, int y);
+  bool caret_point(std::size_t pos, int& x, int& y);
+  void move_caret_key(WPARAM key, bool shift, bool ctrl);
+  void handle_char(wchar_t ch);
+  void show_find_dialog(bool replace);
+  void handle_find_message(const FINDREPLACEW* find);
+  void find_next_ui();
+  bool show_goto_dialog();
+  void apply_zoom_delta(int delta);
+  bool editor_focused() const;
+  int logical_line_height(int logical_line, int text_lh);
+  bool logical_line_is_image(int logical_line);
+  bool range_is_image(std::size_t start, std::size_t end, std::string* filename) const;
+  int range_line_height(std::size_t start, std::size_t end, int text_lh);
+  int logical_line_at(std::size_t pos);
+  void logical_line_bounds(int logical_line, std::size_t& start, std::size_t& end);
+  void drop_image_cache();
+  void prune_image_cache(const std::vector<std::string>& keep_paths);
+  const ScaledBitmap* cached_scaled_image(std::string_view path, int pixel_width);
+  void handle_drop_files(HDROP drop);
+  void update_recent_menu();
+  void collect_startup_paths(PWSTR command_line);
+  HDC create_printer_dc();
+  void release_page_setup();
+
+  struct ImageCacheEntry {
+    std::string path;
+    int pixel_width = 0;
+    ScaledBitmap bitmap;
+  };
 
   HINSTANCE instance_;
   int show_command_;
   App* app_ = nullptr;
   mutable HWND hwnd_ = nullptr;
   HWND tab_ = nullptr;
+  HWND status_ = nullptr;
   HFONT font_ = nullptr;
   HACCEL accel_ = nullptr;
+  bool show_status_ = true;
+  bool dragging_ = false;
+  bool caret_created_ = false;
+  int scroll_x_ = 0;
+  int scroll_y_ = 0;
+  int preferred_x_ = -1;
+  wchar_t pending_high_surrogate_ = 0;
+  UINT find_msg_ = 0;
+  HWND find_dlg_ = nullptr;
+  HWND replace_dlg_ = nullptr;
+  FINDREPLACEW find_state_{};
+  FINDREPLACEW replace_state_{};
+  wchar_t find_what_[256]{};
+  wchar_t replace_with_[256]{};
+  std::string last_find_;
+  bool last_match_case_ = false;
+  bool last_search_down_ = true;
+  int image_cache_tab_ = -1;
+  std::vector<ImageCacheEntry> image_cache_;
+  bool com_initialized_ = false;
+  std::vector<std::string> startup_paths_;
+  HGLOBAL page_dev_mode_ = nullptr;
+  HGLOBAL page_dev_names_ = nullptr;
+  RECT page_margins_{};
+  bool page_setup_ready_ = false;
+  mutable std::string session_dir_cache_;
+  mutable bool session_dir_ready_ = false;
+  std::vector<std::size_t> line_starts_;
+  std::vector<int> line_heights_;
+  std::vector<int> line_ys_;
+  std::vector<char> line_metrics_ok_;
+  int layout_tab_ = -1;
+  std::size_t layout_text_size_ = 0;
+  int layout_wrap_width_ = 0;
+  int layout_line_height_ = 0;
+  bool layout_wrap_ = false;
+  bool layout_valid_ = false;
+  bool layout_metrics_complete_ = false;
+  bool layout_reuse_heights_ = false;
+  int layout_metrics_cursor_ = 0;
+  int content_h_ = 0;
+  int content_w_ = 0;
+  int max_line_width_ = 0;
+  bool session_flush_pending_ = false;
 };
 
 }  // namespace bn

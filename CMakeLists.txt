@@ -24,8 +24,31 @@ add_executable(BareNotes WIN32
   src/core/encoding.cpp
   src/core/gap_buffer.cpp
   src/win/win_app.cpp
+  src/win/win_image.cpp
   src/win/win_main.cpp
 )
+
+if(WIN32)
+  add_executable(BareNotesImageTest
+    src/win/win_image.cpp
+    src/win/win_image_test.cpp
+  )
+  target_include_directories(BareNotesImageTest PRIVATE src)
+  target_compile_definitions(BareNotesImageTest PRIVATE
+    UNICODE
+    _UNICODE
+    WIN32_LEAN_AND_MEAN
+    NOMINMAX
+  )
+  if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    target_compile_options(BareNotesImageTest PRIVATE /W4 /utf-8 /permissive-)
+    target_link_options(BareNotesImageTest PRIVATE /SUBSYSTEM:CONSOLE)
+  endif()
+  target_link_libraries(BareNotesImageTest PRIVATE windowscodecs ole32 gdi32 user32)
+  set_target_properties(BareNotesImageTest PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
+  )
+endif()
 
 if(WIN32)
   target_sources(BareNotes PRIVATE src/win/barenotes.rc)
@@ -65,6 +88,10 @@ if(WIN32)
     user32
     gdi32
     comdlg32
+    comctl32
+    windowscodecs
+    ole32
+    shell32
   )
 endif()
 
