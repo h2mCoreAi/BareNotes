@@ -374,6 +374,8 @@ Milestones 1–10 closed the Windows editor, images, print, session restore, and
 
 The Windows icon is done: `src/win/barenotes.ico`, original peach notepad mark, Crayola Peach `#FFCBA4`. Do not copy the Microsoft Notepad icon. The user declined a GUI launch to inspect it.
 
+The first Windows x64 portable release is `v1.0.0` on GitHub. The asset is the portable executable. There is no installer.
+
 ## Speed and memory checks
 
 BareNotes must beat the Notepad installed on the same machine. Measure both apps on that machine. Do not use invented budgets.

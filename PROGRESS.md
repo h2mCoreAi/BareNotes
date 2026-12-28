@@ -2,7 +2,7 @@
 
 ## Status
 
-Milestone 10 is done. Linux is deferred. Windows finish is done.
+Milestone 10 is done. Linux is deferred. Windows finish is done. Windows x64 portable release v1.0.0 is published.
 
 ## Done
 
@@ -31,6 +31,7 @@ Milestone 10 is done. Linux is deferred. Windows finish is done.
   - BareNotes median: 34.411 ms (59.850, 39.491, 32.950, 34.411, 33.248)
   - Notepad median: 144.728 ms (156.150, 124.805, 144.728, 145.908, 124.940)
   - BareNotes accepted `x` and marked the empty Untitled document dirty. Notepad `RichEditD2DPT` text became `x`. The user's existing Notepad was left alone.
+- GitHub release `v1.0.0`: https://github.com/h2mCoreAi/BareNotes/releases/tag/v1.0.0 with portable asset `BareNotes-v1.0.0-windows-x64.exe`.
 
 ## Next step
 
