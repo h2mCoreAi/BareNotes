@@ -1511,6 +1511,221 @@ bool WinPlatform::range_is_image(std::size_t start, std::size_t end, std::string
   return true;
 }
 
+bool WinPlatform::image_unit_at(
+    std::size_t pos,
+    std::size_t& start,
+    std::size_t& marker_end,
+    std::size_t& select_end) {
+  start = 0;
+  marker_end = 0;
+  select_end = 0;
+  if (!app_ || app_->tab_count() <= 0) {
+    return false;
+  }
+  const TextView text = view_of(app_->active_document().text());
+  if (pos > text.size()) {
+    pos = text.size();
+  }
+  ensure_layout();
+  const int logical = layout_logical_line_at(pos);
+  logical_line_bounds(logical, start, marker_end);
+  if (!range_is_image(start, marker_end, nullptr)) {
+    return false;
+  }
+  select_end = marker_end;
+  if (marker_end < text.size() && text.at(marker_end) == '\n') {
+    select_end = marker_end + 1;
+  }
+  return pos >= start && pos <= marker_end;
+}
+
+int WinPlatform::image_display_width(std::size_t start, std::size_t end) const {
+  const int content_w = wrap_width();
+  std::string filename;
+  if (!range_is_image(start, end, &filename)) {
+    return content_w;
+  }
+  const Document& doc = app_->active_document();
+  std::string path = doc.sidecar_dir();
+  if (!path.empty() && path.back() != '\\' && path.back() != '/') {
+    path.push_back('\\');
+  }
+  path += filename;
+  int src_w = 0;
+  int src_h = 0;
+  if (!path.empty() && read_image_size(path, src_w, src_h) && src_w > 0 && src_h > 0) {
+    if (src_w > content_w) {
+      return content_w;
+    }
+    return src_w;
+  }
+  return content_w;
+}
+
+std::size_t WinPlatform::snap_image_hit(int doc_x, std::size_t start, std::size_t end) const {
+  const int width = image_display_width(start, end);
+  if (doc_x < width / 2) {
+    return start;
+  }
+  return end;
+}
+
+void WinPlatform::select_image_unit(std::size_t start, std::size_t select_end) {
+  if (!app_) {
+    return;
+  }
+  app_->set_caret(start, false);
+  app_->set_caret(select_end, true);
+}
+
+bool WinPlatform::image_unit_before(
+    std::size_t pos,
+    std::size_t& start,
+    std::size_t& marker_end,
+    std::size_t& select_end) {
+  start = 0;
+  marker_end = 0;
+  select_end = 0;
+  if (!app_ || app_->tab_count() <= 0 || pos == 0) {
+    return false;
+  }
+  const TextView text = view_of(app_->active_document().text());
+  if (pos > text.size() || text.at(pos - 1) != '\n') {
+    return false;
+  }
+  if (!image_unit_at(pos - 1, start, marker_end, select_end)) {
+    return false;
+  }
+  return pos == select_end;
+}
+
+void WinPlatform::expand_image_selection() {
+  if (!app_ || app_->tab_count() <= 0) {
+    return;
+  }
+  const Document& doc = app_->active_document();
+  if (!doc.has_selection()) {
+    return;
+  }
+  const TextView text = view_of(doc.text());
+  const std::size_t caret = doc.caret();
+  const std::size_t anchor = doc.anchor();
+  std::size_t begin = doc.selection_begin();
+  std::size_t end = doc.selection_end();
+  const std::size_t old_begin = begin;
+  const std::size_t old_end = end;
+  ensure_layout();
+  const int first = layout_logical_line_at(begin);
+  const int last = layout_logical_line_at(end > begin ? end - 1 : begin);
+  for (int line = first; line <= last; ++line) {
+    std::size_t start = 0;
+    std::size_t marker_end = 0;
+    logical_line_bounds(line, start, marker_end);
+    if (!range_is_image(start, marker_end, nullptr)) {
+      continue;
+    }
+    std::size_t unit_end = marker_end;
+    if (marker_end < text.size() && text.at(marker_end) == '\n') {
+      unit_end = marker_end + 1;
+    }
+    const bool overlaps = begin < unit_end && end > start;
+    const bool covers = begin <= start && end >= unit_end;
+    if (overlaps && !covers) {
+      if (begin > start) {
+        begin = start;
+      }
+      if (end < unit_end) {
+        end = unit_end;
+      }
+    }
+  }
+  if (begin == old_begin && end == old_end) {
+    return;
+  }
+  if (caret >= anchor) {
+    app_->set_caret(begin, false);
+    app_->set_caret(end, true);
+  } else {
+    app_->set_caret(end, false);
+    app_->set_caret(begin, true);
+  }
+}
+
+void WinPlatform::include_image_hit(std::size_t pos) {
+  if (!app_) {
+    return;
+  }
+  std::size_t start = 0;
+  std::size_t marker_end = 0;
+  std::size_t select_end = 0;
+  if (image_unit_at(pos, start, marker_end, select_end)) {
+    const std::size_t anchor = app_->active_document().anchor();
+    if (anchor <= start) {
+      app_->set_caret(select_end, true);
+    } else {
+      app_->set_caret(start, true);
+    }
+  }
+  expand_image_selection();
+}
+
+void WinPlatform::apply_find_image_unit(bool keep_marker) {
+  if (keep_marker || !app_ || app_->tab_count() <= 0) {
+    return;
+  }
+  const Document& doc = app_->active_document();
+  if (!doc.has_selection()) {
+    return;
+  }
+  std::size_t start = 0;
+  std::size_t marker_end = 0;
+  std::size_t select_end = 0;
+  const std::size_t begin = doc.selection_begin();
+  if (image_unit_at(begin, start, marker_end, select_end)) {
+    select_image_unit(start, select_end);
+    return;
+  }
+  const std::size_t end = doc.selection_end();
+  if (end > begin && image_unit_at(end - 1, start, marker_end, select_end) && end <= select_end) {
+    select_image_unit(start, select_end);
+  }
+}
+
+bool WinPlatform::image_selection_hides_caret() {
+  if (!app_ || app_->tab_count() <= 0) {
+    return false;
+  }
+  const Document& doc = app_->active_document();
+  if (!doc.has_selection()) {
+    return false;
+  }
+  const TextView text = view_of(doc.text());
+  const std::size_t sel_begin = doc.selection_begin();
+  const std::size_t sel_end = doc.selection_end();
+  const std::size_t caret = doc.caret();
+  ensure_layout();
+  const int count = static_cast<int>(line_starts_.size());
+  for (int i = 0; i < count; ++i) {
+    std::size_t start = 0;
+    std::size_t end = 0;
+    logical_line_bounds(i + 1, start, end);
+    if (end < sel_begin || start > sel_end) {
+      continue;
+    }
+    if (!range_is_image(start, end, nullptr) || sel_begin > start || sel_end < end) {
+      continue;
+    }
+    std::size_t unit_end = end;
+    if (end < text.size() && text.at(end) == '\n') {
+      unit_end = end + 1;
+    }
+    if (caret >= start && caret <= unit_end) {
+      return true;
+    }
+  }
+  return false;
+}
+
 int WinPlatform::range_line_height(std::size_t start, std::size_t end, int text_lh) {
   std::string filename;
   if (!range_is_image(start, end, &filename)) {
@@ -1982,7 +2197,7 @@ void WinPlatform::update_system_caret() {
   }
   int x = 0;
   int y = 0;
-  if (!caret_point(app_->active_document().caret(), x, y)) {
+  if (image_selection_hides_caret() || !caret_point(app_->active_document().caret(), x, y)) {
     HideCaret(hwnd_);
     return;
   }
@@ -2015,6 +2230,16 @@ bool WinPlatform::caret_point(std::size_t pos, int& x, int& y) {
   if (pos > text.size()) {
     pos = text.size();
   }
+  const Document& doc = app_->active_document();
+  if (doc.has_selection() && pos > 0 && text.at(pos - 1) == '\n') {
+    std::size_t img_start = 0;
+    std::size_t img_end = 0;
+    std::size_t img_select = 0;
+    if (image_unit_at(pos - 1, img_start, img_end, img_select) && pos == img_select &&
+        doc.selection_begin() <= img_start && doc.selection_end() >= img_end) {
+      pos = img_end;
+    }
+  }
   const bool wrap = app_->wrap();
   const int max_width = wrap_width();
   bool found = false;
@@ -2040,9 +2265,19 @@ bool WinPlatform::caret_point(std::size_t pos, int& x, int& y) {
             pos == line.end &&
             (line.end == text.size() || (line.end < text.size() && text.at(line.end) == '\n') || !wrap);
         if ((pos >= line.start && pos < line.end) || at_hard_end) {
-          const std::size_t draw_to = pos < line.end ? pos : line.end;
-          x = editor.left + pad_x + measure_range(hdc, text, line.start, draw_to, tab_px) - scroll_x_;
+          const int x0 = editor.left + pad_x - scroll_x_;
           y = editor.top + pad_y + line.y - scroll_y_;
+          if (line.image) {
+            const int img_w = image_display_width(line.start, line.end);
+            if (pos <= line.start) {
+              x = x0;
+            } else {
+              x = x0 + img_w;
+            }
+          } else {
+            const std::size_t draw_to = pos < line.end ? pos : line.end;
+            x = x0 + measure_range(hdc, text, line.start, draw_to, tab_px);
+          }
           found = true;
           return false;
         }
@@ -2115,7 +2350,11 @@ std::size_t WinPlatform::hit_test(int x, int y) {
           return false;
         }
         if (doc_y < line.y + line.height) {
-          result = offset_at_x(hdc, text, line.start, line.end, doc_x, tab_px);
+          if (line.image) {
+            result = snap_image_hit(doc_x, line.start, line.end);
+          } else {
+            result = offset_at_x(hdc, text, line.start, line.end, doc_x, tab_px);
+          }
           found = true;
           return false;
         }
@@ -2261,6 +2500,14 @@ void WinPlatform::move_caret_key(WPARAM key, bool shift, bool ctrl) {
       caret = doc.selection_begin();
     } else {
       caret = doc.selection_end();
+      if (key == VK_END) {
+        std::size_t img_start = 0;
+        std::size_t img_end = 0;
+        std::size_t img_select = 0;
+        if (image_unit_before(caret, img_start, img_end, img_select)) {
+          caret = img_end;
+        }
+      }
     }
     if (key == VK_LEFT || key == VK_RIGHT) {
       app_->set_caret(caret, false);
@@ -2329,8 +2576,15 @@ void WinPlatform::move_caret_key(WPARAM key, bool shift, bool ctrl) {
   };
 
   switch (key) {
-    case VK_LEFT:
-      if (ctrl) {
+    case VK_LEFT: {
+      std::size_t img_start = 0;
+      std::size_t img_end = 0;
+      std::size_t img_select = 0;
+      if (image_unit_before(caret, img_start, img_end, img_select)) {
+        caret = img_start;
+      } else if (image_unit_at(caret, img_start, img_end, img_select) && caret > img_start) {
+        caret = img_start;
+      } else if (ctrl) {
         std::size_t i = caret;
         while (i > 0) {
           const std::size_t prev = utf8_prev(text, i);
@@ -2355,10 +2609,19 @@ void WinPlatform::move_caret_key(WPARAM key, bool shift, bool ctrl) {
       } else {
         caret = utf8_prev(text, caret);
       }
+      if (image_unit_at(caret, img_start, img_end, img_select) && caret > img_start) {
+        caret = img_start;
+      }
       preferred_x_ = -1;
       break;
-    case VK_RIGHT:
-      if (ctrl) {
+    }
+    case VK_RIGHT: {
+      std::size_t img_start = 0;
+      std::size_t img_end = 0;
+      std::size_t img_select = 0;
+      if (image_unit_at(caret, img_start, img_end, img_select) && caret < img_select) {
+        caret = img_select;
+      } else if (ctrl) {
         std::size_t i = caret;
         while (i < text.size()) {
           const char ch = text.at(i);
@@ -2374,21 +2637,44 @@ void WinPlatform::move_caret_key(WPARAM key, bool shift, bool ctrl) {
       } else {
         caret = utf8_next(text, caret);
       }
+      if (image_unit_at(caret, img_start, img_end, img_select) && caret > img_start &&
+          caret < img_end) {
+        caret = img_select;
+      }
       preferred_x_ = -1;
       break;
+    }
     case VK_HOME: {
-      std::size_t start = 0;
-      std::size_t end = 0;
-      visual_line_bounds(caret, start, end);
-      caret = ctrl ? 0 : start;
+      std::size_t img_start = 0;
+      std::size_t img_end = 0;
+      std::size_t img_select = 0;
+      if (ctrl) {
+        caret = 0;
+      } else if (image_unit_at(caret, img_start, img_end, img_select)) {
+        caret = img_start;
+      } else {
+        std::size_t start = 0;
+        std::size_t end = 0;
+        visual_line_bounds(caret, start, end);
+        caret = start;
+      }
       preferred_x_ = -1;
       break;
     }
     case VK_END: {
-      std::size_t start = 0;
-      std::size_t end = 0;
-      visual_line_bounds(caret, start, end);
-      caret = ctrl ? text.size() : end;
+      std::size_t img_start = 0;
+      std::size_t img_end = 0;
+      std::size_t img_select = 0;
+      if (ctrl) {
+        caret = text.size();
+      } else if (image_unit_at(caret, img_start, img_end, img_select)) {
+        caret = img_end;
+      } else {
+        std::size_t start = 0;
+        std::size_t end = 0;
+        visual_line_bounds(caret, start, end);
+        caret = end;
+      }
       preferred_x_ = -1;
       break;
     }
@@ -2499,7 +2785,18 @@ void WinPlatform::move_caret_key(WPARAM key, bool shift, bool ctrl) {
         const RECT ed = editor_rect();
         const int pad_x = MulDiv(kPadX96, dpi(), 96);
         const int target = preferred_x_ - ed.left - pad_x;
-        caret = offset_at_x(hdc, text, vis_start, vis_end, target, tab_px);
+        if (range_is_image(vis_start, vis_end, nullptr)) {
+          caret = snap_image_hit(target, vis_start, vis_end);
+        } else {
+          caret = offset_at_x(hdc, text, vis_start, vis_end, target, tab_px);
+        }
+        std::size_t img_start = 0;
+        std::size_t img_end = 0;
+        std::size_t img_select = 0;
+        if (image_unit_at(caret, img_start, img_end, img_select) && caret > img_start &&
+            caret < img_end) {
+          caret = snap_image_hit(target, img_start, img_end);
+        }
         break;
       }
       break;
@@ -2514,6 +2811,9 @@ void WinPlatform::move_caret_key(WPARAM key, bool shift, bool ctrl) {
   ReleaseDC(hwnd_, hdc);
 
   app_->set_caret(caret, shift);
+  if (shift) {
+    expand_image_selection();
+  }
   after_caret();
 }
 
@@ -2609,6 +2909,8 @@ void WinPlatform::find_next_ui() {
   }
   if (!app_->find_next(needle, last_match_case_, last_search_down_)) {
     show_error("Cannot find the text.");
+  } else {
+    apply_find_image_unit(replace_dlg_ != nullptr);
   }
   after_caret();
 }
@@ -2636,6 +2938,8 @@ void WinPlatform::handle_find_message(const FINDREPLACEW* find) {
   if ((find->Flags & FR_FINDNEXT) != 0) {
     if (!app_->find_next(last_find_, last_match_case_, last_search_down_)) {
       show_error("Cannot find the text.");
+    } else {
+      apply_find_image_unit(find == &replace_state_ || replace_dlg_ != nullptr);
     }
     after_caret();
     return;
@@ -3007,8 +3311,24 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
       const int y = GET_Y_LPARAM(lparam);
       const RECT editor = editor_rect();
       if (y >= editor.top && y < editor.bottom && app_) {
+        const bool shift = key_down(VK_SHIFT);
         const std::size_t pos = hit_test(x, y);
-        app_->set_caret(pos, key_down(VK_SHIFT));
+        std::size_t img_start = 0;
+        std::size_t img_end = 0;
+        std::size_t img_select = 0;
+        dragging_image_ = false;
+        if (!shift && image_unit_at(pos, img_start, img_end, img_select)) {
+          select_image_unit(img_start, img_select);
+          dragging_image_ = true;
+          drag_image_start_ = img_start;
+          drag_image_marker_end_ = img_end;
+          drag_image_select_end_ = img_select;
+        } else {
+          app_->set_caret(pos, shift);
+          if (shift) {
+            include_image_hit(pos);
+          }
+        }
         dragging_ = true;
         preferred_x_ = -1;
         SetCapture(hwnd);
@@ -3023,21 +3343,28 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
       if (y >= editor.top && y < editor.bottom && app_ && app_->tab_count() > 0) {
         const TextView text = view_of(app_->active_document().text());
         std::size_t pos = hit_test(x, y);
-        std::size_t start = pos;
-        std::size_t end = pos;
-        auto is_word = [](char ch) {
-          const auto b = static_cast<unsigned char>(ch);
-          return b > 32 && ch != '.' && ch != ',' && ch != ';' && ch != ':' && ch != '(' &&
-                 ch != ')' && ch != '[' && ch != ']' && ch != '{' && ch != '}';
-        };
-        while (start > 0 && is_word(text.at(start - 1))) {
-          start = utf8_prev(text, start);
+        std::size_t img_start = 0;
+        std::size_t img_end = 0;
+        std::size_t img_select = 0;
+        if (image_unit_at(pos, img_start, img_end, img_select)) {
+          select_image_unit(img_start, img_select);
+        } else {
+          std::size_t start = pos;
+          std::size_t end = pos;
+          auto is_word = [](char ch) {
+            const auto b = static_cast<unsigned char>(ch);
+            return b > 32 && ch != '.' && ch != ',' && ch != ';' && ch != ':' && ch != '(' &&
+                   ch != ')' && ch != '[' && ch != ']' && ch != '{' && ch != '}';
+          };
+          while (start > 0 && is_word(text.at(start - 1))) {
+            start = utf8_prev(text, start);
+          }
+          while (end < text.size() && is_word(text.at(end))) {
+            end = utf8_next(text, end);
+          }
+          app_->set_caret(start, false);
+          app_->set_caret(end, true);
         }
-        while (end < text.size() && is_word(text.at(end))) {
-          end = utf8_next(text, end);
-        }
-        app_->set_caret(start, false);
-        app_->set_caret(end, true);
         after_caret();
       }
       return 0;
@@ -3046,7 +3373,30 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
       if (dragging_ && app_) {
         const int x = GET_X_LPARAM(lparam);
         const int y = GET_Y_LPARAM(lparam);
-        app_->set_caret(hit_test(x, y), true);
+        const std::size_t pos = hit_test(x, y);
+        if (dragging_image_) {
+          if (pos < drag_image_start_) {
+            app_->set_caret(drag_image_select_end_, false);
+            app_->set_caret(pos, true);
+          } else if (pos > drag_image_marker_end_) {
+            app_->set_caret(drag_image_start_, false);
+            app_->set_caret(pos < drag_image_select_end_ ? drag_image_select_end_ : pos, true);
+          } else {
+            select_image_unit(drag_image_start_, drag_image_select_end_);
+          }
+          std::size_t land_start = 0;
+          std::size_t land_end = 0;
+          std::size_t land_select = 0;
+          if (image_unit_at(pos, land_start, land_end, land_select) &&
+              land_start != drag_image_start_) {
+            include_image_hit(pos);
+          } else {
+            expand_image_selection();
+          }
+        } else {
+          app_->set_caret(pos, true);
+          include_image_hit(pos);
+        }
         after_caret();
       }
       return 0;
@@ -3054,6 +3404,16 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
       if (dragging_) {
         dragging_ = false;
         ReleaseCapture();
+        if (dragging_image_ && app_) {
+          const Document& doc = app_->active_document();
+          const std::size_t begin = doc.selection_begin();
+          const std::size_t end = doc.selection_end();
+          if (begin >= drag_image_start_ && end <= drag_image_select_end_) {
+            select_image_unit(drag_image_start_, drag_image_select_end_);
+            after_caret();
+          }
+        }
+        dragging_image_ = false;
       }
       return 0;
     case WM_MOUSEWHEEL: {

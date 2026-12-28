@@ -113,6 +113,8 @@ Otherwise the line is ordinary text, even if it looks like a marker. The editor 
 
 Image lines occupy one logical line for caret, go-to-line, and the status bar. Layout gives that line the height of the scaled image, or of a placeholder.
 
+In the editor, an image line is an atomic image, not editable marker text. Clicking or double-clicking the image selects the whole image line, including the line break when present. The caret does not land inside the `[[image:FILENAME]]` marker from mouse hit-testing. Left and Right, including Ctrl+Left and Ctrl+Right, move the caret across the image as one unit. A selection that only partly covers an image line expands to the whole image line. Typing or Enter with no selection while the caret is inside the marker, or at the marker end before the line break, inserts after the image line. A selected image is replaced as a unit. Backspace and Delete remove the whole image line when the caret is at its start, inside it, or immediately after it, or when the image line is selected. Find still searches the marker text; after a find, the editor selects the image line if the match lies on that line. Replace may still change marker text. The on-disk note still stores `[[image:FILENAME]]`.
+
 Sidecar directory:
 
 - Saved note `C:\work\notes.txt` uses `C:\work\notes.txt.images\`
@@ -375,6 +377,8 @@ Milestones 1–10 closed the Windows editor, images, print, session restore, and
 The Windows icon is done: `src/win/barenotes.ico`, original peach notepad mark, Crayola Peach `#FFCBA4`. Do not copy the Microsoft Notepad icon. The user declined a GUI launch to inspect it.
 
 The first Windows x64 portable release is `v1.0.0` on GitHub. The asset is the portable executable. There is no installer.
+
+Image lines stay atomic in the editor after that release: click selects the image, and the marker text is not an ordinary caret target. The published `v1.0.0` asset does not include that editor behavior.
 
 ## Speed and memory checks
 

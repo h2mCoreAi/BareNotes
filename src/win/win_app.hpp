@@ -109,6 +109,23 @@ class WinPlatform final : public Platform {
   void remember_window_placement();
   std::size_t hit_test(int x, int y);
   bool caret_point(std::size_t pos, int& x, int& y);
+  bool image_unit_at(
+      std::size_t pos,
+      std::size_t& start,
+      std::size_t& marker_end,
+      std::size_t& select_end);
+  int image_display_width(std::size_t start, std::size_t end) const;
+  std::size_t snap_image_hit(int doc_x, std::size_t start, std::size_t end) const;
+  void select_image_unit(std::size_t start, std::size_t select_end);
+  bool image_selection_hides_caret();
+  bool image_unit_before(
+      std::size_t pos,
+      std::size_t& start,
+      std::size_t& marker_end,
+      std::size_t& select_end);
+  void expand_image_selection();
+  void include_image_hit(std::size_t pos);
+  void apply_find_image_unit(bool keep_marker);
   void move_caret_key(WPARAM key, bool shift, bool ctrl);
   void handle_char(wchar_t ch);
   void show_find_dialog(bool replace);
@@ -148,6 +165,10 @@ class WinPlatform final : public Platform {
   HACCEL accel_ = nullptr;
   bool show_status_ = true;
   bool dragging_ = false;
+  bool dragging_image_ = false;
+  std::size_t drag_image_start_ = 0;
+  std::size_t drag_image_marker_end_ = 0;
+  std::size_t drag_image_select_end_ = 0;
   bool caret_created_ = false;
   int scroll_x_ = 0;
   int scroll_y_ = 0;

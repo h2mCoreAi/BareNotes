@@ -42,6 +42,7 @@ class Document {
   void insert_utf8(std::string_view utf8);
   void backspace();
   void delete_forward();
+  void erase_range(std::size_t begin, std::size_t end);
   std::string selected_text() const;
 
   bool undo();

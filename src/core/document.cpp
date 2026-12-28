@@ -514,6 +514,41 @@ void Document::delete_forward() {
   note_text_changed(begin);
 }
 
+void Document::erase_range(std::size_t begin, std::size_t end) {
+  clamp_caret();
+  begin = snap_boundary(text_, begin);
+  end = snap_boundary(text_, end);
+  if (begin > end) {
+    const std::size_t tmp = begin;
+    begin = end;
+    end = tmp;
+  }
+  if (begin == end) {
+    return;
+  }
+
+  const std::size_t caret_before = caret_;
+  const std::size_t anchor_before = anchor_;
+
+  EditRecord record;
+  record.kind = EditKind::Erase;
+  record.pos = begin;
+  record.erased = copy_range(text_, begin, end - begin);
+  record.caret_before = caret_before;
+  record.anchor_before = anchor_before;
+  text_.erase(begin, end - begin);
+  caret_ = begin;
+  anchor_ = begin;
+  record.caret_after = caret_;
+  record.anchor_after = anchor_;
+  fill_image_names(record.inserted, record.erased, record.image_names);
+  discard_redo_for_edit();
+  undo_.push_back(std::move(record));
+  refresh_dirty();
+  coalesce_ = Coalesce::None;
+  note_text_changed(begin);
+}
+
 std::string Document::selected_text() const {
   if (!has_selection()) {
     return {};

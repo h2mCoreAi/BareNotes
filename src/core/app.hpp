@@ -118,6 +118,15 @@ class App {
   bool store_image_bytes(Document& document, std::string_view filename, const std::uint8_t* data, std::size_t size);
   bool insert_image_marker(Document& document, std::string_view filename);
   bool png_bytes_for_image(std::string_view path, std::vector<std::uint8_t>& png) const;
+  bool image_unit_for_line(
+      int line,
+      std::size_t& start,
+      std::size_t& marker_end,
+      std::size_t& unit_end) const;
+  void expand_image_selection();
+  bool snap_insert_caret_for_image();
+  bool erase_image_unit_for_backspace();
+  bool erase_image_unit_for_delete();
 
   Platform& platform_;
   std::vector<Document> tabs_;

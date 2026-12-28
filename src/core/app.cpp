@@ -214,6 +214,26 @@ bool parse_image_marker(std::string_view line, std::string& filename) {
   return true;
 }
 
+int line_number_at(const GapBuffer& text, std::size_t pos) {
+  if (pos > text.size()) {
+    pos = text.size();
+  }
+  int line = 1;
+  for (std::size_t i = 0; i < pos; ++i) {
+    if (text.at(i) == '\n') {
+      ++line;
+    }
+  }
+  return line;
+}
+
+std::size_t line_erase_end(const GapBuffer& text, std::size_t line_end) {
+  if (line_end < text.size() && text.at(line_end) == '\n') {
+    return line_end + 1;
+  }
+  return line_end;
+}
+
 bool line_bounds(const GapBuffer& text, int line, std::size_t& start, std::size_t& end) {
   if (line < 1) {
     return false;
@@ -910,23 +930,182 @@ bool App::request_exit() {
   return true;
 }
 
+bool App::image_unit_for_line(
+    int line,
+    std::size_t& start,
+    std::size_t& marker_end,
+    std::size_t& unit_end) const {
+  start = 0;
+  marker_end = 0;
+  unit_end = 0;
+  if (!is_image_line(active_, line)) {
+    return false;
+  }
+  if (!line_bounds(active_document().text(), line, start, marker_end)) {
+    return false;
+  }
+  unit_end = line_erase_end(active_document().text(), marker_end);
+  return true;
+}
+
+void App::expand_image_selection() {
+  Document& document = active_document();
+  if (!document.has_selection()) {
+    return;
+  }
+
+  const GapBuffer& text = document.text();
+  const std::size_t caret = document.caret();
+  const std::size_t anchor = document.anchor();
+  std::size_t begin = document.selection_begin();
+  std::size_t end = document.selection_end();
+  const std::size_t old_begin = begin;
+  const std::size_t old_end = end;
+  const int first_line = line_number_at(text, begin);
+  const int last_line = line_number_at(text, end > begin ? end - 1 : begin);
+  for (int line = first_line; line <= last_line; ++line) {
+    std::size_t start = 0;
+    std::size_t marker_end = 0;
+    std::size_t unit_end = 0;
+    if (!image_unit_for_line(line, start, marker_end, unit_end)) {
+      continue;
+    }
+    const bool overlaps = begin < unit_end && end > start;
+    const bool covers = begin <= start && end >= unit_end;
+    if (overlaps && !covers) {
+      if (begin > start) {
+        begin = start;
+      }
+      if (end < unit_end) {
+        end = unit_end;
+      }
+    }
+  }
+  if (begin == old_begin && end == old_end) {
+    return;
+  }
+  if (caret >= anchor) {
+    document.set_caret(begin, false);
+    document.set_caret(end, true);
+  } else {
+    document.set_caret(end, false);
+    document.set_caret(begin, true);
+  }
+}
+
+bool App::snap_insert_caret_for_image() {
+  Document& document = active_document();
+  if (document.has_selection()) {
+    return false;
+  }
+
+  const GapBuffer& text = document.text();
+  const std::size_t caret = document.caret();
+  const int line = line_number_at(text, caret);
+  std::size_t start = 0;
+  std::size_t marker_end = 0;
+  std::size_t unit_end = 0;
+  if (!image_unit_for_line(line, start, marker_end, unit_end)) {
+    return false;
+  }
+  if (caret <= start || caret > marker_end) {
+    return false;
+  }
+
+  document.set_caret(unit_end, false);
+  return unit_end == marker_end;
+}
+
+bool App::erase_image_unit_for_backspace() {
+  Document& document = active_document();
+  const GapBuffer& text = document.text();
+  const std::size_t caret = document.caret();
+  const int line = line_number_at(text, caret);
+  std::size_t start = 0;
+  std::size_t marker_end = 0;
+  std::size_t unit_end = 0;
+
+  if (caret > 0 && caret <= text.size() && text.at(caret - 1) == '\n' && line > 1 &&
+      image_unit_for_line(line - 1, start, marker_end, unit_end)) {
+    document.erase_range(start, unit_end);
+    return true;
+  }
+  if (image_unit_for_line(line, start, marker_end, unit_end) && caret >= start &&
+      caret <= marker_end) {
+    document.erase_range(start, unit_end);
+    return true;
+  }
+  return false;
+}
+
+bool App::erase_image_unit_for_delete() {
+  Document& document = active_document();
+  const GapBuffer& text = document.text();
+  const std::size_t caret = document.caret();
+  const int line = line_number_at(text, caret);
+  std::size_t start = 0;
+  std::size_t marker_end = 0;
+  std::size_t unit_end = 0;
+
+  if (image_unit_for_line(line, start, marker_end, unit_end) && caret >= start &&
+      caret <= marker_end) {
+    document.erase_range(start, unit_end);
+    return true;
+  }
+  if (caret < text.size() && text.at(caret) == '\n' &&
+      image_unit_for_line(line + 1, start, marker_end, unit_end)) {
+    document.erase_range(start, unit_end);
+    return true;
+  }
+  return false;
+}
+
 void App::insert_text(std::string_view utf8) {
-  active_document().insert_utf8(normalize_lf(utf8));
+  Document& document = active_document();
+  const std::string inserted = normalize_lf(utf8);
+  expand_image_selection();
+  const bool prefix_newline = snap_insert_caret_for_image();
+  if (prefix_newline) {
+    document.insert_utf8(std::string("\n") + inserted);
+  } else {
+    document.insert_utf8(inserted);
+  }
   persist_session();
 }
 
 void App::insert_newline() {
-  active_document().insert_utf8("\n");
+  Document& document = active_document();
+  expand_image_selection();
+  snap_insert_caret_for_image();
+  document.insert_utf8("\n");
   persist_session();
 }
 
 void App::backspace() {
-  active_document().backspace();
+  Document& document = active_document();
+  if (document.has_selection()) {
+    expand_image_selection();
+    document.backspace();
+    persist_session();
+    return;
+  }
+  if (!erase_image_unit_for_backspace()) {
+    document.backspace();
+  }
   persist_session();
 }
 
 void App::delete_forward() {
-  active_document().delete_forward();
+  Document& document = active_document();
+  if (document.has_selection()) {
+    expand_image_selection();
+    document.delete_forward();
+    persist_session();
+    return;
+  }
+  if (!erase_image_unit_for_delete()) {
+    document.delete_forward();
+  }
   persist_session();
 }
 
@@ -942,6 +1121,7 @@ void App::cut() {
   if (!active_document().has_selection()) {
     return;
   }
+  expand_image_selection();
   copy();
   active_document().insert_utf8({});
   persist_session();
@@ -1598,6 +1778,10 @@ bool App::store_image_bytes(
 bool App::insert_image_marker(Document& document, std::string_view filename) {
   if (!valid_image_filename(filename)) {
     return false;
+  }
+  expand_image_selection();
+  if (snap_insert_caret_for_image()) {
+    document.insert_utf8("\n");
   }
   const std::size_t pos = document.has_selection() ? document.selection_begin() : document.caret();
   const GapBuffer& text = document.text();
