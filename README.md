@@ -24,7 +24,7 @@ The Linux build needs `clang++`, `cmake`, and `ninja`.
 
 ## Status
 
-Milestones 1–10 are done: classic text editing, inline images, print, session restore, recent files, command-line open, file drop, and the Notepad speed and memory checks. The Windows app uses an original peach notepad icon. Windows finish is done. The current Windows x64 portable release is [v1.0.1](https://github.com/h2mCoreAi/BareNotes/releases/tag/v1.0.1). Linux is deferred. The Linux window is not started.
+Milestones 1–10 are done: classic text editing, inline images, print, session restore, recent files, command-line open, file drop, and the Notepad speed and memory checks. The Windows app uses an original peach notepad icon. Windows finish is done. The current Windows x64 portable release is [v1.0.2](https://github.com/h2mCoreAi/BareNotes/releases/tag/v1.0.2). Linux is deferred. The Linux window is not started.
 
 See `PLAN.md` for architecture.
 

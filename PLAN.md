@@ -378,7 +378,7 @@ The Windows icon is done: `src/win/barenotes.ico`, original peach notepad mark, 
 
 The first Windows x64 portable release is `v1.0.0` on GitHub. The asset is the portable executable. There is no installer.
 
-Image lines stay atomic in the editor: click selects the image, and the marker text is not an ordinary caret target. The current Windows x64 portable release is `v1.0.1`.
+Image lines stay atomic in the editor: click selects the image, and the marker text is not an ordinary caret target. The current Windows x64 portable release is `v1.0.2`.
 
 ## Portable auto-update
 
@@ -393,9 +393,8 @@ Windows portable auto-update is locked. Linux stays deferred.
 - If the executable directory is not writable, BareNotes reports the newer version and does not replace the file.
 - The check and download use HTTPS and GitHub hosts only. Verify the PE header, the asset size when GitHub reports it, and SHA-256 when the release publishes a digest. Stream the download to disk beside the executable.
 - WinHTTP and BCrypt stay in `src/win/`. No installer, registry write, background service, bundled runtime, or second product.
-- Published `v1.0.1` cannot update itself. The user downloads the first updater-capable release once. Later releases can replace that copy.
-- Do not publish a new GitHub release until the user asks.
-- The in-tree Windows build now includes this updater as version `1.0.2`. Published `v1.0.1` still cannot update itself.
+- Published `v1.0.1` cannot update itself. The user downloads `v1.0.2` once. Later releases can replace that copy.
+- The current Windows x64 portable release is `v1.0.2`, which includes this updater.
 
 ## Speed and memory checks
 
