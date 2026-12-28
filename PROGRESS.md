@@ -2,7 +2,7 @@
 
 ## Status
 
-Milestone 10 is done. Linux is deferred. Windows finish is done. Windows x64 portable release v1.0.1 is published. Image lines are atomic in the editor: click selects the image, and Backspace/Delete remove the whole image.
+Milestone 10 is done. Linux is deferred. Windows finish is done. Windows x64 portable release v1.0.1 is published. In-tree Windows version 1.0.2 has portable auto-update: launch-time prompt, Help > Check for Updates, replace this exe, and restart. That build is not published.
 
 ## Done
 
@@ -34,10 +34,12 @@ Milestone 10 is done. Linux is deferred. Windows finish is done. Windows x64 por
 - GitHub release `v1.0.0`: https://github.com/h2mCoreAi/BareNotes/releases/tag/v1.0.0 with portable asset `BareNotes-v1.0.0-windows-x64.exe`.
 - Atomic image lines: click or double-click selects the whole image. Hit-testing, Left/Right, and typing do not edit `[[image:FILENAME]]` as ordinary text. Backspace and Delete remove the whole image line. Find still searches marker text. Release rebuilt. Live click and delete were not launched.
 - GitHub release `v1.0.1`: https://github.com/h2mCoreAi/BareNotes/releases/tag/v1.0.1 with portable asset `BareNotes-v1.0.1-windows-x64.exe`.
+- Portable auto-update locked: Help > Check for Updates, launch-time prompt, replace this portable exe, and restart. Declined launch versions stay in `BareNotes.state\update.txt`. Do not publish until asked.
+- In-tree Windows 1.0.2 implements that updater. About shows 1.0.2. Launch check runs after the window is usable. Discarded dirty tabs stay until replace succeeds or the helper starts. Release rebuilt. `BareNotesUpdateTest` passed with no windows and no network. Live GUI update, download, and restart were not launched.
 
 ## Next step
 
-Linux stays deferred. Do not resume WSL, Virtual Machine Platform repair, or the Linux window unless the user asks.
+Wait for the user. Do not publish v1.0.2 unless asked. Linux stays deferred. Do not resume WSL, Virtual Machine Platform repair, or the Linux window unless the user asks.
 
 Windows build: `powershell -File tools\build-windows.ps1 -Config Release`
 

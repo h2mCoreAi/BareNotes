@@ -73,6 +73,7 @@ BEGIN
   END
   POPUP "&Help"
   BEGIN
+    MENUITEM "&Check for Updates...", IDM_HELP_CHECK_UPDATES
     MENUITEM "&About BareNotes", IDM_HELP_ABOUT
   END
 END

@@ -380,6 +380,23 @@ The first Windows x64 portable release is `v1.0.0` on GitHub. The asset is the p
 
 Image lines stay atomic in the editor: click selects the image, and the marker text is not an ordinary caret target. The current Windows x64 portable release is `v1.0.1`.
 
+## Portable auto-update
+
+Windows portable auto-update is locked. Linux stays deferred.
+
+- The Windows binary carries its own version. The in-tree version for this work is `1.0.2`, newer than published `v1.0.1`. About shows that version.
+- Help > Check for Updates always checks the latest GitHub release of `h2mCoreAi/BareNotes` and reports the result.
+- After the window is usable, BareNotes checks that same release asynchronously. Launch stays independent of the network.
+- If a newer Windows x64 asset exists, BareNotes prompts. A launch-time decline stores that version in `BareNotes.state\update.txt` and stays quiet until a still-newer release. Help > Check for Updates still offers that declined version.
+- After the user confirms, BareNotes downloads `BareNotes-vX.Y.Z-windows-x64.exe`, replaces the running portable executable, and restarts that same path. Notes, sidecars, and `BareNotes.state` stay where they are.
+- Dirty tabs use the existing save prompts before restart. Cancel leaves the current process running.
+- If the executable directory is not writable, BareNotes reports the newer version and does not replace the file.
+- The check and download use HTTPS and GitHub hosts only. Verify the PE header, the asset size when GitHub reports it, and SHA-256 when the release publishes a digest. Stream the download to disk beside the executable.
+- WinHTTP and BCrypt stay in `src/win/`. No installer, registry write, background service, bundled runtime, or second product.
+- Published `v1.0.1` cannot update itself. The user downloads the first updater-capable release once. Later releases can replace that copy.
+- Do not publish a new GitHub release until the user asks.
+- The in-tree Windows build now includes this updater as version `1.0.2`. Published `v1.0.1` still cannot update itself.
+
 ## Speed and memory checks
 
 BareNotes must beat the Notepad installed on the same machine. Measure both apps on that machine. Do not use invented budgets.

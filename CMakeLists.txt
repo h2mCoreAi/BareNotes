@@ -31,6 +31,7 @@ if(WIN32)
     src/win/win_app.cpp
     src/win/win_image.cpp
     src/win/win_main.cpp
+    src/win/win_update.cpp
     src/win/barenotes.rc
   )
 elseif(UNIX AND NOT APPLE)
@@ -61,6 +62,26 @@ if(WIN32)
   endif()
   target_link_libraries(BareNotesImageTest PRIVATE windowscodecs ole32 gdi32 user32)
   set_target_properties(BareNotesImageTest PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
+  )
+
+  add_executable(BareNotesUpdateTest
+    src/win/win_update.cpp
+    src/win/win_update_test.cpp
+  )
+  target_include_directories(BareNotesUpdateTest PRIVATE src)
+  target_compile_definitions(BareNotesUpdateTest PRIVATE
+    UNICODE
+    _UNICODE
+    WIN32_LEAN_AND_MEAN
+    NOMINMAX
+  )
+  if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    target_compile_options(BareNotesUpdateTest PRIVATE /W4 /utf-8 /permissive-)
+    target_link_options(BareNotesUpdateTest PRIVATE /SUBSYSTEM:CONSOLE)
+  endif()
+  target_link_libraries(BareNotesUpdateTest PRIVATE winhttp bcrypt shell32)
+  set_target_properties(BareNotesUpdateTest PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/bin
   )
 endif()
@@ -103,6 +124,8 @@ if(WIN32)
     windowscodecs
     ole32
     shell32
+    winhttp
+    bcrypt
   )
 elseif(UNIX AND NOT APPLE)
   target_compile_options(BareNotes PRIVATE

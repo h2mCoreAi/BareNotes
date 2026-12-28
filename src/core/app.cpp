@@ -930,6 +930,42 @@ bool App::request_exit() {
   return true;
 }
 
+bool App::confirm_dirty_tabs_for_update(std::vector<int>& discarded) {
+  discarded.clear();
+  for (int i = 0; i < tab_count(); ++i) {
+    Document& doc = document(i);
+    if (!doc.dirty()) {
+      continue;
+    }
+    const SavePrompt prompt = platform_.show_save_prompt(tab_title(i));
+    if (prompt == SavePrompt::Cancel) {
+      discarded.clear();
+      return false;
+    }
+    if (prompt == SavePrompt::Discard) {
+      discarded.push_back(i);
+      continue;
+    }
+    const int previous = active_;
+    active_ = i;
+    const bool saved = save_active();
+    active_ = previous;
+    if (!saved) {
+      discarded.clear();
+      return false;
+    }
+  }
+  return true;
+}
+
+void App::revert_discarded_tabs(const std::vector<int>& discarded) {
+  for (int index : discarded) {
+    revert_tab(index);
+  }
+  save_session();
+  save_settings();
+}
+
 bool App::image_unit_for_line(
     int line,
     std::size_t& start,

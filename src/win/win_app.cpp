@@ -7,6 +7,7 @@
 #include "win/resource.h"
 #include "win/win_file.hpp"
 #include "win/win_image.hpp"
+#include "win/win_update.hpp"
 
 #include <windows.h>
 #include <windowsx.h>
@@ -20,6 +21,7 @@
 #include <cstring>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #pragma comment(lib, "comctl32.lib")
@@ -39,6 +41,8 @@ constexpr int kRecentMenuMax = IDM_FILE_RECENT_LAST - IDM_FILE_RECENT_FIRST + 1;
 constexpr LONG kDefaultMarginHmm = 2540;
 constexpr UINT_PTR kSessionTimerId = 1;
 constexpr UINT kSessionIdleMs = 1500;
+constexpr UINT kUpdateCheckMsg = WM_APP + 41;
+constexpr UINT kUpdateDownloadMsg = WM_APP + 42;
 constexpr std::string_view kImagePrefix = "[[image:";
 constexpr std::string_view kImageSuffix = "]]";
 constexpr int kMinTitleGrabPx = 80;
@@ -786,9 +790,16 @@ void collect_argv_paths(LPWSTR* argv, int argc, int first, std::vector<std::stri
     return;
   }
   for (int i = first; i < argc; ++i) {
-    if (argv[i]) {
-      append_startup_path(paths, argv[i]);
+    if (!argv[i]) {
+      continue;
     }
+    if (is_internal_update_argument(argv[i])) {
+      if (std::wstring_view(argv[i]) == kUpdateTargetArg && i + 1 < argc) {
+        ++i;
+      }
+      continue;
+    }
+    append_startup_path(paths, argv[i]);
   }
 }
 
@@ -908,6 +919,168 @@ WinPlatform::~WinPlatform() {
   if (com_initialized_) {
     CoUninitialize();
   }
+}
+
+bool WinPlatform::read_launch_skip_version(UpdateVersion& out) const {
+  return read_skipped_update_version(session_dir(), out);
+}
+
+void WinPlatform::start_update_check(bool from_help) {
+  if (!hwnd_) {
+    return;
+  }
+  if (update_download_running_) {
+    if (from_help) {
+      MessageBoxW(
+          hwnd_,
+          L"BareNotes is already downloading an update.",
+          L"BareNotes",
+          MB_OK | MB_ICONINFORMATION);
+    }
+    return;
+  }
+  if (update_check_running_) {
+    if (from_help) {
+      update_check_from_help_ = true;
+    }
+    return;
+  }
+  update_check_running_ = true;
+  update_check_from_help_ = from_help;
+  const HWND hwnd = hwnd_;
+  std::thread([hwnd, from_help]() {
+    auto* result = new UpdateCheckResult(check_latest_windows_update());
+    if (!PostMessageW(hwnd, kUpdateCheckMsg, from_help ? 1 : 0, reinterpret_cast<LPARAM>(result))) {
+      delete result;
+    }
+  }).detach();
+}
+
+void WinPlatform::handle_update_check_result(UpdateCheckResult* result, bool from_help) {
+  update_check_running_ = false;
+  const bool help = from_help || update_check_from_help_;
+  update_check_from_help_ = false;
+  if (!result) {
+    if (help) {
+      show_error("Could not check for updates.");
+    }
+    return;
+  }
+  const UpdateCheckResult check = *result;
+  delete result;
+  if (!hwnd_) {
+    return;
+  }
+  if (check.kind == UpdateCheckKind::Failed) {
+    if (help) {
+      show_error(check.error.empty() ? "Could not check for updates." : check.error);
+    }
+    return;
+  }
+  if (check.kind == UpdateCheckKind::UpToDate) {
+    if (help) {
+      std::wstring message = L"BareNotes ";
+      message += utf8_to_wide(kBareNotesVersion, false);
+      message += L" is up to date.";
+      MessageBoxW(hwnd_, message.c_str(), L"BareNotes", MB_OK | MB_ICONINFORMATION);
+    }
+    return;
+  }
+
+  UpdateVersion current;
+  UpdateVersion skipped;
+  const bool have_current = parse_update_version(kBareNotesVersion, current);
+  const bool have_skip = read_launch_skip_version(skipped);
+  if (!help) {
+    if (!have_current ||
+        !launch_should_offer_update(current, check.asset.version, have_skip, skipped)) {
+      return;
+    }
+  }
+  offer_available_update(check.asset, help);
+}
+
+void WinPlatform::offer_available_update(const UpdateAsset& asset, bool from_help) {
+  const std::string latest = format_update_version(asset.version);
+  if (!executable_directory_writable()) {
+    std::wstring message = L"BareNotes ";
+    message += utf8_to_wide(latest, false);
+    message += L" is available, but this folder is not writable, so BareNotes cannot replace itself.";
+    MessageBoxW(hwnd_, message.c_str(), L"BareNotes", MB_OK | MB_ICONINFORMATION);
+    return;
+  }
+
+  std::wstring message = L"BareNotes ";
+  message += utf8_to_wide(latest, false);
+  message += L" is available. Download and restart now?";
+  const int answer =
+      MessageBoxW(hwnd_, message.c_str(), L"BareNotes", MB_YESNO | MB_ICONQUESTION | MB_DEFBUTTON1);
+  if (answer != IDYES) {
+    if (!from_help) {
+      write_skipped_update_version(session_dir(), asset.version);
+    }
+    return;
+  }
+  start_update_download(asset);
+}
+
+void WinPlatform::start_update_download(const UpdateAsset& asset) {
+  if (!hwnd_ || update_download_running_) {
+    return;
+  }
+  update_download_running_ = true;
+  pending_update_ = asset;
+  const HWND hwnd = hwnd_;
+  const UpdateAsset copy = asset;
+  std::thread([hwnd, copy]() {
+    auto* result = new UpdateDownloadResult(download_update_asset(copy));
+    if (!PostMessageW(hwnd, kUpdateDownloadMsg, 0, reinterpret_cast<LPARAM>(result))) {
+      delete result;
+    }
+  }).detach();
+}
+
+void WinPlatform::handle_update_download_result(UpdateDownloadResult* result) {
+  update_download_running_ = false;
+  if (!result) {
+    show_error("Could not download the update.");
+    return;
+  }
+  const UpdateDownloadResult download = *result;
+  delete result;
+  if (!download.ok) {
+    show_error(download.error.empty() ? "Could not download the update." : download.error);
+    return;
+  }
+  if (!finish_update_restart()) {
+    return;
+  }
+}
+
+bool WinPlatform::finish_update_restart() {
+  if (!app_ || !hwnd_) {
+    return false;
+  }
+  std::vector<int> discarded;
+  if (!app_->confirm_dirty_tabs_for_update(discarded)) {
+    delete_file(update_new_path());
+    return false;
+  }
+  remember_window_placement();
+  std::string error;
+  const UpdateReplaceKind replaced = replace_downloaded_update(update_new_path(), error);
+  if (replaced == UpdateReplaceKind::Failed) {
+    show_error(error.empty() ? "Could not install the update." : error);
+    return false;
+  }
+  app_->revert_discarded_tabs(discarded);
+  flush_session();
+  if (replaced == UpdateReplaceKind::ReplacedInPlace && !launch_updated_executable(error)) {
+    show_error(error.empty() ? "The update was installed, but BareNotes could not restart." : error);
+    return false;
+  }
+  DestroyWindow(hwnd_);
+  return true;
 }
 
 void WinPlatform::collect_startup_paths(PWSTR command_line) {
@@ -1387,6 +1560,8 @@ int WinPlatform::run(App& app) {
   update_scrollbars();
   update_system_caret();
   invalidate_editor();
+  cleanup_update_leftovers();
+  start_update_check(false);
 
   MSG msg{};
   while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
@@ -3227,13 +3402,16 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
           layout();
           after_edit();
           return 0;
-        case IDM_HELP_ABOUT:
-          MessageBoxW(
-              hwnd,
-              L"BareNotes\nIndependent plain-text editor with images.",
-              L"About BareNotes",
-              MB_OK | MB_ICONINFORMATION);
+        case IDM_HELP_CHECK_UPDATES:
+          start_update_check(true);
           return 0;
+        case IDM_HELP_ABOUT: {
+          std::wstring about = L"BareNotes ";
+          about += utf8_to_wide(kBareNotesVersion, false);
+          about += L"\nIndependent plain-text editor with images.";
+          MessageBoxW(hwnd, about.c_str(), L"About BareNotes", MB_OK | MB_ICONINFORMATION);
+          return 0;
+        }
         default:
           if (id >= IDM_FILE_RECENT_FIRST && id <= IDM_FILE_RECENT_LAST) {
             app_->open_recent(id - IDM_FILE_RECENT_FIRST);
@@ -3502,6 +3680,12 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
       if (wparam == kSessionTimerId) {
         flush_session();
       }
+      return 0;
+    case kUpdateCheckMsg:
+      handle_update_check_result(reinterpret_cast<UpdateCheckResult*>(lparam), wparam != 0);
+      return 0;
+    case kUpdateDownloadMsg:
+      handle_update_download_result(reinterpret_cast<UpdateDownloadResult*>(lparam));
       return 0;
     case WM_CLOSE:
       if (app_ && !app_->request_exit()) {

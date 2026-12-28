@@ -43,6 +43,8 @@ class App {
   bool save_active_as(std::string_view path);
   bool request_close_tab(int index);
   bool request_exit();
+  bool confirm_dirty_tabs_for_update(std::vector<int>& discarded);
+  void revert_discarded_tabs(const std::vector<int>& discarded);
   void close_tab(int index);
   void select_tab(int index);
 

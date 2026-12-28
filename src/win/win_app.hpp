@@ -1,6 +1,7 @@
 #pragma once
 
 #include "platform/platform.hpp"
+#include "win/win_update.hpp"
 
 #include <windows.h>
 #include <commdlg.h>
@@ -146,6 +147,13 @@ class WinPlatform final : public Platform {
   void handle_drop_files(HDROP drop);
   void update_recent_menu();
   void collect_startup_paths(PWSTR command_line);
+  void start_update_check(bool from_help);
+  void handle_update_check_result(UpdateCheckResult* result, bool from_help);
+  void handle_update_download_result(UpdateDownloadResult* result);
+  void offer_available_update(const UpdateAsset& asset, bool from_help);
+  void start_update_download(const UpdateAsset& asset);
+  bool finish_update_restart();
+  bool read_launch_skip_version(UpdateVersion& out) const;
   HDC create_printer_dc();
   void release_page_setup();
 
@@ -212,6 +220,10 @@ class WinPlatform final : public Platform {
   bool in_size_move_ = false;
   bool window_shown_ = false;
   bool last_non_minimized_maximized_ = false;
+  bool update_check_running_ = false;
+  bool update_download_running_ = false;
+  bool update_check_from_help_ = false;
+  UpdateAsset pending_update_{};
 };
 
 }  // namespace bn
