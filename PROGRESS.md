@@ -2,7 +2,7 @@
 
 ## Status
 
-Milestone 10 is done. Linux is deferred. Windows finish is done. Windows x64 portable release v1.0.0 is published. Image lines are atomic in the editor: click selects the image, and Backspace/Delete remove the whole image.
+Milestone 10 is done. Linux is deferred. Windows finish is done. Windows x64 portable release v1.0.1 is published. Image lines are atomic in the editor: click selects the image, and Backspace/Delete remove the whole image.
 
 ## Done
 
@@ -33,10 +33,11 @@ Milestone 10 is done. Linux is deferred. Windows finish is done. Windows x64 por
   - BareNotes accepted `x` and marked the empty Untitled document dirty. Notepad `RichEditD2DPT` text became `x`. The user's existing Notepad was left alone.
 - GitHub release `v1.0.0`: https://github.com/h2mCoreAi/BareNotes/releases/tag/v1.0.0 with portable asset `BareNotes-v1.0.0-windows-x64.exe`.
 - Atomic image lines: click or double-click selects the whole image. Hit-testing, Left/Right, and typing do not edit `[[image:FILENAME]]` as ordinary text. Backspace and Delete remove the whole image line. Find still searches marker text. Release rebuilt. Live click and delete were not launched.
+- GitHub release `v1.0.1`: https://github.com/h2mCoreAi/BareNotes/releases/tag/v1.0.1 with portable asset `BareNotes-v1.0.1-windows-x64.exe`.
 
 ## Next step
 
-Wait for the user to try the rebuilt Release image selection, or ask before publishing a follow-up Windows release. Linux stays deferred.
+Linux stays deferred. Do not resume WSL, Virtual Machine Platform repair, or the Linux window unless the user asks.
 
 Windows build: `powershell -File tools\build-windows.ps1 -Config Release`
 
@@ -54,5 +55,5 @@ None for Windows. Linux compile still needs Ubuntu WSL later. Virtual Machine Pl
 4. Confirm `clang-cl`, `cmake`, and `ninja` are on PATH
 5. Do not steal focus. Use the desktop clipboard only when the user allows it
 6. Linux is deferred. Do not resume WSL or the Linux window unless asked
-7. Wait for the user on the rebuilt image selection, or ask before a follow-up Windows release. Linux stays deferred unless the user asks
+7. Linux is deferred. Wait for the user before any Linux or WSL work
 8. Update these docs in the same turn as each locked decision or milestone change

@@ -378,7 +378,7 @@ The Windows icon is done: `src/win/barenotes.ico`, original peach notepad mark, 
 
 The first Windows x64 portable release is `v1.0.0` on GitHub. The asset is the portable executable. There is no installer.
 
-Image lines stay atomic in the editor after that release: click selects the image, and the marker text is not an ordinary caret target. The published `v1.0.0` asset does not include that editor behavior.
+Image lines stay atomic in the editor: click selects the image, and the marker text is not an ordinary caret target. The current Windows x64 portable release is `v1.0.1`.
 
 ## Speed and memory checks
 
