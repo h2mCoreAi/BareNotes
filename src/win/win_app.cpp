@@ -3656,9 +3656,6 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
       break;
     case WM_NOTIFY: {
       const auto* header = reinterpret_cast<NMHDR*>(lparam);
-      if (tab_ && header && header->hwndFrom == tab_ && header->code == NM_CUSTOMDRAW) {
-        return tab_chrome_.custom_draw(reinterpret_cast<NMCUSTOMDRAW*>(lparam));
-      }
       if (app_ && tab_ && header && header->hwndFrom == tab_ && header->code == TCN_SELCHANGE) {
         const int selected = TabCtrl_GetCurSel(tab_);
         if (selected >= 0) {

@@ -29,8 +29,8 @@ void draw_plus(HDC hdc, const RECT& rc, int dpi) {
 
 void draw_close(HDC hdc, const RECT& rc, int dpi) {
   const int inset = MulDiv(2, dpi, 96);
-  const int thick = MulDiv(1, dpi, 96) > 1 ? MulDiv(1, dpi, 96) : 1;
-  HPEN pen = CreatePen(PS_SOLID, thick, GetSysColor(COLOR_BTNTEXT));
+  const int thick = MulDiv(2, dpi, 96) > 1 ? MulDiv(2, dpi, 96) : 2;
+  HPEN pen = CreatePen(PS_SOLID, thick, RGB(220, 0, 0));
   HGDIOBJ old = SelectObject(hdc, pen);
   MoveToEx(hdc, rc.left + inset, rc.top + inset, nullptr);
   LineTo(hdc, rc.right - inset, rc.bottom - inset);
@@ -170,23 +170,20 @@ void TabChrome::finish_close() {
   close_pending_ = false;
 }
 
-LRESULT TabChrome::custom_draw(NMCUSTOMDRAW* draw) {
-  if (!draw) {
-    return CDRF_DODEFAULT;
+void TabChrome::paint_hovered_close() {
+  if (hover_ < 0 || !tabs_) {
+    return;
   }
-  if (draw->dwDrawStage == CDDS_PREPAINT) {
-    return CDRF_NOTIFYITEMDRAW;
+  RECT item{};
+  if (!TabCtrl_GetItemRect(tabs_, hover_, &item)) {
+    return;
   }
-  if (draw->dwDrawStage == CDDS_ITEMPREPAINT) {
-    return CDRF_NOTIFYPOSTPAINT;
+  HDC hdc = GetDC(tabs_);
+  if (!hdc) {
+    return;
   }
-  if (draw->dwDrawStage == CDDS_ITEMPOSTPAINT && static_cast<int>(draw->dwItemSpec) == hover_) {
-    RECT item{};
-    if (tabs_ && TabCtrl_GetItemRect(tabs_, hover_, &item)) {
-      draw_close(draw->hdc, close_rect(item), dpi_);
-    }
-  }
-  return CDRF_DODEFAULT;
+  draw_close(hdc, close_rect(item), dpi_);
+  ReleaseDC(tabs_, hdc);
 }
 
 void TabChrome::layout(int client_width, int bar_height, int dpi) {
@@ -355,6 +352,11 @@ LRESULT CALLBACK TabChrome::tab_proc(
       self->tracking_ = false;
       self->set_hover(-1);
       break;
+    case WM_PAINT: {
+      const LRESULT result = DefSubclassProc(hwnd, msg, wparam, lparam);
+      self->paint_hovered_close();
+      return result;
+    }
     case WM_LBUTTONDOWN:
     case WM_LBUTTONDBLCLK: {
       TCHITTESTINFO hit{};

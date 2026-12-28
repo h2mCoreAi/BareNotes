@@ -25,7 +25,7 @@ BareNotes must do this classic text-editing set:
 
 - Plain text editing
 - New, open, save, and save as
-- Tabs; each tab is its own document. The tab bar has a + that opens a new tab. Hovering a tab shows a small x that closes that tab. File > New, Ctrl+N, File > Close Tab, and Ctrl+W still work.
+- Tabs; each tab is its own document. The tab bar has a + that opens a new tab. Hovering a tab shows a small red x that closes that tab. File > New, Ctrl+N, File > Close Tab, and Ctrl+W still work.
 - Cut, copy, and paste
 - Undo and redo
 - Find and replace
@@ -390,13 +390,13 @@ The first Windows x64 portable release is `v1.0.0` on GitHub. The asset is the p
 
 Image lines stay atomic in the editor: click selects the image, and the marker text is not an ordinary caret target. Selected images can be resized from corners and edges. Handle drag must stay alive through preview and commit on mouse-up. Resize may enlarge past the original pixel width, up to the editor width, and never past that width. The current Windows x64 portable release is `v1.0.3`. The drag fix and editor-width enlarge cap are in the tree and are not in that release yet.
 
-In-tree Windows tab bar: + opens a new tab. Hovering a tab shows a small x that closes that tab through the existing dirty-tab prompt. This is in published `v1.0.3`.
+In-tree Windows tab bar: + opens a new tab. Hovering a tab shows a small red x that closes that tab through the existing dirty-tab prompt. The hovered x is painted after the tab. The red hover x is in the tree and is not in published `v1.0.3`.
 
 ## Portable auto-update
 
 Windows portable auto-update is locked. Linux stays deferred.
 
-- The Windows binary carries its own version. The in-tree version for this work is `1.0.3`. About shows that version.
+- The Windows binary carries its own version. The in-tree version for this work is `1.0.4`. About shows that version.
 - Help > Check for Updates always checks the latest GitHub release of `h2mCoreAi/BareNotes` and reports the result.
 - After the window is usable, BareNotes checks that same release asynchronously. Launch stays independent of the network.
 - If a newer Windows x64 asset exists, BareNotes prompts. A launch-time decline stores that version in `BareNotes.state\update.txt` and stays quiet until a still-newer release. Help > Check for Updates still offers that declined version.

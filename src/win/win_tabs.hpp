@@ -19,7 +19,6 @@ class TabChrome {
   void layout(int client_width, int bar_height, int dpi);
   void sync(int dpi);
   void finish_close();
-  LRESULT custom_draw(NMCUSTOMDRAW* draw);
   HWND plus() const { return plus_; }
 
  private:
@@ -35,6 +34,7 @@ class TabChrome {
   void register_plus_class(HINSTANCE instance);
   void apply_padding(int dpi);
   void set_hover(int index);
+  void paint_hovered_close();
   int hit_close(HWND tabs, int x, int y) const;
   RECT close_rect(const RECT& tab_item) const;
   int plus_width() const;
