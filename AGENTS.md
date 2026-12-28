@@ -11,7 +11,7 @@ This chat is the director. The user talks only to the director. Employees do ass
 
 ## Locked product
 
-Fast portable plain-text editor with first-class images, including Windows clipboard screenshots. Own product identity: no Microsoft or Notepad branding. No Markdown, rich text, spell check, or writing tools. Much lighter and faster than the installed Notepad; memory is a first-class constraint. Windows x64 first; Linux next. C++17 and Clang/LLVM. Win32 on Windows, not WinUI. No web view and no bundled runtime. Shared code stays portable. 100% portable: no installation ever.
+Fast portable plain-text editor with first-class images, including Windows clipboard screenshots. Own product identity: no Microsoft or Notepad branding. The Windows icon is an original peach notepad mark. No Markdown, rich text, spell check, or writing tools. Much lighter and faster than the installed Notepad; memory is a first-class constraint. Windows x64 first; Linux next, currently deferred. C++17 and Clang/LLVM. Win32 on Windows, not WinUI. No web view and no bundled runtime. Shared code stays portable. 100% portable: no installation ever.
 
 Follow the architecture in `PLAN.md`: UTF-8 gap buffer per tab; image line only when `[[image:FILENAME]]` names an existing file in `note.ext.images\`; WIC and Win32 stay in the Windows backend; decode to scaled display size; keep originals on disk.
 
@@ -24,7 +24,7 @@ Follow the architecture in `PLAN.md`: UTF-8 gap buffer per tab; image line only 
 - Before hiring, read `.cursor/director/hire.md` and follow it.
 - Brief each employee with goal, constraints, scope, done criteria, and report shape.
 - After non-trivial implementation, hire `verifier`. Hire `memory-reviewer` when buffers, undo, images, or caches change.
-- Standing employees: `core-engineer`, `win-engineer`, `verifier`, `memory-reviewer`.
+- Standing employees: `core-engineer`, `win-engineer`, `linux-engineer`, `verifier`, `memory-reviewer`.
 - Use `inherit` models for design, coding, and review. Use a faster model only for search or exploration when quality holds.
 - Keep prompts and reports short. Do not skip a needed specialist to save tokens.
 - Do not add dependencies, features, or platforms the plan does not call for.

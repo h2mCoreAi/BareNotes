@@ -58,13 +58,13 @@ Earlier locks that were too weak, and the replacement:
 
 ## Architecture
 
-Static C++17 binary. Shared core has no HWND, no COM, no WIC, no Win32 clipboard formats. The Windows backend owns the window, message loop, clipboard, drag-drop, WIC, printing, and file dialogs. Linux later implements the same platform interface.
+Static C++17 binary. Shared core has no HWND, no COM, no WIC, no Win32 clipboard formats. The Windows backend owns the window, message loop, clipboard, drag-drop, WIC, printing, and file dialogs. The Linux backend implements the same platform interface.
 
 ```
 src/core/       document, undo, find, encoding conversion, markers, save plan
 src/platform/   abstract window, input, clipboard, image codec, print, dialogs, paths
 src/win/        Win32 + WIC + GDI/DirectWrite backend
-src/linux/      later
+src/linux/      X11 + Xft + system image libraries + CUPS backend
 ```
 
 Build: Clang/LLVM, CMake, Ninja. One executable. No DLL payload.
@@ -183,7 +183,7 @@ Drop:
 - Image files insert into the current note
 - A mixed drop opens the text files and inserts the images into the current note. Text-file drop and mixed drop land in milestone 9.
 
-Linux later maps its own clipboard and drop types onto the same image-or-text payloads.
+Linux maps its own clipboard and drop types onto the same image-or-text payloads.
 
 ## Memory lifetime
 
@@ -268,9 +268,111 @@ Allowed only in `src/win/`:
 Forbidden in `src/core/` and `src/platform/`:
 
 - `windows.h`, COM, WIC, HWND, Win32 clipboard format constants
+- X11, Xft, CUPS, and Linux clipboard atoms
 - Any GUI toolkit
 
 WIC is a Windows component, not a bundled runtime. Shared code stays portable so the Linux backend can supply its own codec later.
+
+## Linux backend
+
+Linux implements the same `Platform` interface as Windows. Core still never stores native handles, never includes Linux GUI headers, and never talks to X11, Xft, CUPS, or image libraries directly.
+
+### Locked Linux stack
+
+- Linux x86-64 first
+- Clang/LLVM, CMake, and Ninja. Compiler is `clang++`, not `clang-cl`
+- Native X11 window. The same binary runs on a Wayland desktop through XWayland
+- Native Wayland is later and is not required to close milestone 11
+- Drawing uses Xlib and Xft/fontconfig. Menus, tabs, caret, status bar, find, replace, and go-to-line stay in-process
+- File, font, save-prompt, page-setup, and print dialogs stay in-process. No GTK, Qt, wxWidgets, Electron, or helper process
+- One executable. Link the distro's system libraries. Do not bundle `.so` files or a runtime
+- 100% portable: no installation, no package, no desktop-file write, no `~/.config` home for notes
+- No extra third-party source drop
+
+System libraries the Linux backend may use:
+
+- `libX11`, `libXft`, `libfontconfig`, `libXrender`
+- `libpng`, `libjpeg`
+- `libcups`
+- `iconv` from libc
+
+### Linux paths and state
+
+- Paths use `/`
+- Core `join_path` already accepts `\` or `/`. A path with no separator must join with `/` on Linux
+- Saved note `/work/notes.txt` uses `/work/notes.txt.images/`
+- State folder is `BareNotes.state/` beside the executable when that directory is writable
+- If the executable directory is not writable, state falls back to `$TMPDIR/BareNotes.state/`, or `/tmp/BareNotes.state/` when `TMPDIR` is empty
+- Notes themselves are never forced into XDG config, XDG data, or a home directory
+- Command-line path arguments open in tabs, same as Windows
+
+### Linux defaults
+
+- New notes stay UTF-8
+- New Linux notes default to LF. Windows new notes stay CRLF
+- Default font is the fontconfig `monospace` face at 11 pt. If settings name a missing family such as Consolas, fall back to `monospace`
+- `ANSI` means the current locale encoding from `nl_langinfo(CODESET)`, converted with `iconv`
+- If the locale encoding is UTF-8, `ANSI` save and open still use that locale path only when the file is not valid UTF-8; UTF-8 files stay UTF-8
+- If ANSI cannot represent a character, warn and do not silently replace it
+
+### Linux clipboard and drop
+
+Map Linux selections onto the same `ClipboardPayload` kinds. Paste order:
+
+1. `text/uri-list` when every path is an image file
+2. `image/png`
+3. `image/bmp`, `image/x-bmp`, or `image/x-MS-bmp`
+4. `image/jpeg`
+5. `UTF8_STRING`, `text/plain;charset=utf-8`, or `STRING`
+
+Rules:
+
+- If an image payload wins, insert image lines and do not also paste a text fallback from the same clipboard
+- A clipboard bitmap or JPEG is encoded to PNG in the Linux backend before core stores it. Shared code never keeps the full decoded screenshot after that PNG exists
+- `CLIPBOARD` is the copy and paste selection. `PRIMARY` middle-click paste is not required to close milestone 11
+- Copy always puts UTF-8 text on the clipboard. Image marker lines stay `[[image:FILENAME]]`
+- If the selection is exactly one image line, also put `image/png`
+- If the selection covers several images and the note is saved, also put `text/uri-list` of those sidecar files
+- Drop uses XDND `text/uri-list`. Text files open in tabs. Image files insert into the current note. A mixed drop does both
+
+### Linux images, print, and session
+
+- Decode sidecar files to a scaled BGRA bitmap for the current content width. Keep originals on disk
+- PNG and JPEG decode through the system libraries. BMP may decode in the backend. Other types stay stored; a failed decode shows the placeholder with the file name
+- Print and page setup use CUPS. Text wraps to the printable width. Images scale to that width. Page setup stores margins in process memory for the session, matching Windows
+- Session restore, recent files, idle session flush, launch-before-large-restore, and dirty-tab prompts follow the same core rules as Windows
+- The app never installs file associations. A user may point a desktop file at the portable binary
+
+### Linux work split
+
+- `src/core/` and `src/platform/`: portable defaults and CMake only. No X11 types
+- `src/linux/`: window, input, clipboard, drop, codec, print, dialogs, paths, and locale encoding
+- Windows behavior and the Windows build stay intact
+- Standing employee `linux-engineer` owns `src/linux/`
+- Linux compile, run, and measurement need a Linux x86-64 machine or a WSL distro. Ubuntu 24.04 is the chosen WSL distro for this Windows machine
+- Linux implementation is deferred. Finish the Windows version first. Do not resume WSL, Virtual Machine Platform repair, or the Linux window unless the user asks
+
+### Milestone 11 steps
+
+1. Write this Linux plan — done
+2. Portable CMake: Windows still builds; Linux target compiles core plus `src/linux/` — deferred
+3. Linux window, file I/O, dialogs, open, save, encoding, and line endings
+4. Classic editing parity with the Windows command set
+5. Image intake, sidecar storage, scaled display, clipboard, and drop
+6. Print, session restore, recent files, and command-line open
+7. Speed, memory, and on-disk checks against a simple native text editor on that Linux machine
+
+Linux speed checks use the same seven comparisons as Windows, against a simple native text editor on that machine. Record the raw numbers. Do not invent budgets.
+
+## Windows finish
+
+Milestones 1–10 closed the Windows editor, images, print, session restore, and the Notepad checks. Linux is deferred. Remaining Windows work:
+
+1. Restore window placement from `BareNotes.state` settings. Wrap, font, and zoom already persist. Placement is a state-file setting, not a registry key
+2. Limit wrap and scrollbar layout to visible lines. Milestone 7 accepted a full-document walk
+3. Repeat the cold-launch check until an empty document accepts typing. Milestone 10 timed until the empty window title was ready
+
+The Windows icon is done: `src/win/barenotes.ico`, original peach notepad mark, Crayola Peach `#FFCBA4`. Do not copy the Microsoft Notepad icon. The user declined a GUI launch to inspect it.
 
 ## Speed and memory checks
 
@@ -290,11 +392,13 @@ BareNotes passes when launch, open, paste, and tab switch are faster than Notepa
 
 ## Locked stack and product rules
 
-- Windows x64 first; Linux later. Linux is deferred until milestone 10 is done
+- Windows x64 first; Linux x86-64 next. Linux is deferred until the Windows version is finished
+- Linux UI is native X11, including XWayland. No GTK, Qt, or other heavyweight toolkit
+- Linux links system libraries and never bundles a runtime
 - Shared code stays portable; no Windows-exclusive libraries outside the Windows backend
 - 100% portable: no installation ever
 - Public GitHub repo: `h2mCoreAi/BareNotes`
-- Own name, icon, About text, and window identity. No Microsoft or Notepad branding in the product UI
+- Own name, icon, About text, and window identity. No Microsoft or Notepad branding in the product UI. The Windows icon is an original peach notepad mark in Crayola Peach `#FFCBA4`
 - MIT license: people may fork, copy, modify, and redistribute; the official project stays maintained here
 - C++17 and Clang/LLVM on Windows and Linux
 - Win32 on Windows, not WinUI
@@ -305,7 +409,7 @@ BareNotes passes when launch, open, paste, and tab switch are faster than Notepa
 - Session handoff uses only checkable triggers: summarized conversation, wrap-up request, or a finished milestone
 - A new session can start with `continue` and resume from the handoff docs
 - This chat is the director; employees do assigned work and report back
-- Standing employees: core-engineer, win-engineer, verifier, memory-reviewer
+- Standing employees: core-engineer, win-engineer, linux-engineer, verifier, memory-reviewer
 
 ## Milestones
 
@@ -319,7 +423,7 @@ BareNotes passes when launch, open, paste, and tab switch are faster than Notepa
 8. Image intake, sidecar storage, markers, display scaling, image memory lifetime, mixed clipboard — done
 9. Print, session restore, recent files, command-line open, text-file drop — done
 10. Verify speed, memory, and on-disk files against Notepad — done
-11. Plan and add the Linux backend — next
+11. Plan and add the Linux backend — deferred
 
 ## Open questions
 

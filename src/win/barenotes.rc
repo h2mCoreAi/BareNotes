@@ -5,6 +5,8 @@
 
 1 RT_MANIFEST "barenotes.manifest"
 
+IDI_BARENOTES ICON "barenotes.ico"
+
 IDR_MAINMENU MENU
 BEGIN
   POPUP "&File"

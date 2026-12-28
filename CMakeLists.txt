@@ -18,15 +18,30 @@ if(WIN32)
   set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 endif()
 
-add_executable(BareNotes WIN32
+set(BN_CORE_SOURCES
   src/core/app.cpp
   src/core/document.cpp
   src/core/encoding.cpp
   src/core/gap_buffer.cpp
-  src/win/win_app.cpp
-  src/win/win_image.cpp
-  src/win/win_main.cpp
 )
+
+if(WIN32)
+  add_executable(BareNotes WIN32
+    ${BN_CORE_SOURCES}
+    src/win/win_app.cpp
+    src/win/win_image.cpp
+    src/win/win_main.cpp
+    src/win/barenotes.rc
+  )
+elseif(UNIX AND NOT APPLE)
+  add_executable(BareNotes
+    ${BN_CORE_SOURCES}
+    src/linux/linux_app.cpp
+    src/linux/linux_main.cpp
+  )
+else()
+  message(FATAL_ERROR "BareNotes supports Windows and Linux.")
+endif()
 
 if(WIN32)
   add_executable(BareNotesImageTest
@@ -50,22 +65,18 @@ if(WIN32)
   )
 endif()
 
-if(WIN32)
-  target_sources(BareNotes PRIVATE src/win/barenotes.rc)
-endif()
-
 target_include_directories(BareNotes PRIVATE
   src
 )
 
-target_compile_definitions(BareNotes PRIVATE
-  UNICODE
-  _UNICODE
-  WIN32_LEAN_AND_MEAN
-  NOMINMAX
-)
-
 if(WIN32)
+  target_compile_definitions(BareNotes PRIVATE
+    UNICODE
+    _UNICODE
+    WIN32_LEAN_AND_MEAN
+    NOMINMAX
+  )
+
   if(CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
     target_compile_options(BareNotes PRIVATE
       /W4
@@ -92,6 +103,12 @@ if(WIN32)
     windowscodecs
     ole32
     shell32
+  )
+elseif(UNIX AND NOT APPLE)
+  target_compile_options(BareNotes PRIVATE
+    -Wall
+    -Wextra
+    -Wpedantic
   )
 endif()
 

@@ -4,7 +4,7 @@ BareNotes is a fast, portable plain-text editor. Images are as important as text
 
 There is no Markdown, rich text, spell check, or writing tools. Memory is a first-class constraint. BareNotes is an independent project and is not affiliated with Microsoft.
 
-Windows x64 comes first; Linux later. The stack is C++17 and Clang/LLVM. The Windows UI is Win32, not WinUI. There is no web view and no bundled runtime. BareNotes is 100% portable: no installation ever.
+Windows x64 comes first; Linux x86-64 is next. The stack is C++17 and Clang/LLVM. The Windows UI is Win32, not WinUI. The Linux UI is native X11. There is no web view and no bundled runtime. BareNotes is 100% portable: no installation ever.
 
 ## Build
 
@@ -14,9 +14,17 @@ powershell -File tools\build-windows.ps1 -Config Release
 
 The Windows build needs `clang-cl`, `cmake`, `ninja`, and MSVC/Windows SDK libraries.
 
+Linux:
+
+```
+bash tools/build-linux.sh Release
+```
+
+The Linux build needs `clang++`, `cmake`, and `ninja`.
+
 ## Status
 
-Milestones 1–9 are done: classic text editing, inline images, print, session restore, recent files, command-line open, and file drop. Speed work is in progress so BareNotes can beat the installed Notepad. Linux is later.
+Milestones 1–10 are done: classic text editing, inline images, print, session restore, recent files, command-line open, file drop, and the Notepad speed and memory checks. The Windows app uses an original peach notepad icon. Linux is deferred. The Linux window is not started.
 
 See `PLAN.md` for architecture.
 

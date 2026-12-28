@@ -8,6 +8,7 @@ Reuse these project employees. Files live in `.cursor/agents/`.
 
 - `core-engineer` — `src/core/` and `src/platform/`. Document, gap buffer, encoding, undo, find, markers, save plan.
 - `win-engineer` — `src/win/`. Win32 window, tabs, menus, caret, dialogs, clipboard, WIC, print.
+- `linux-engineer` — `src/linux/`. X11 window, tabs, menus, caret, dialogs, clipboard, drop, codec, print.
 - `verifier` — independent check after non-trivial implementation. No new features.
 - `memory-reviewer` — lifetime rules after document, image, or cache work. No new features.
 
@@ -16,7 +17,7 @@ One-off built-in employees, no file:
 - Explore — Notepad behavior, clipboard formats, encoding edge cases.
 - Measurement — milestone 10 only: launch, open, paste, tab switch, and working set against the installed Notepad.
 
-Linux stays unstaffed until milestone 11.
+Linux is deferred. Reuse `linux-engineer` only when Linux work resumes.
 
 ## When to hire
 

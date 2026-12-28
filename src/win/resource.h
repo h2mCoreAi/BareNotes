@@ -1,5 +1,6 @@
 #pragma once
 
+#define IDI_BARENOTES 1
 #define IDR_MAINMENU 101
 #define IDR_MAINACCEL 102
 #define IDD_GOTOLINE 103

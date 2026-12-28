@@ -1217,10 +1217,18 @@ int WinPlatform::run(App& app) {
   wc.style = CS_HREDRAW | CS_VREDRAW | CS_DBLCLKS;
   wc.lpfnWndProc = window_proc;
   wc.hInstance = instance_;
+  wc.hIcon = LoadIconW(instance_, MAKEINTRESOURCEW(IDI_BARENOTES));
   wc.hCursor = LoadCursorW(nullptr, IDC_IBEAM);
   wc.hbrBackground = reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1);
   wc.lpszClassName = kClassName;
   wc.lpszMenuName = MAKEINTRESOURCEW(IDR_MAINMENU);
+  wc.hIconSm = reinterpret_cast<HICON>(LoadImageW(
+      instance_,
+      MAKEINTRESOURCEW(IDI_BARENOTES),
+      IMAGE_ICON,
+      GetSystemMetrics(SM_CXSMICON),
+      GetSystemMetrics(SM_CYSMICON),
+      0));
   if (!RegisterClassExW(&wc)) {
     return 1;
   }
