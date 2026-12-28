@@ -388,15 +388,15 @@ The Windows icon is done: `src/win/barenotes.ico`, original peach notepad mark, 
 
 The first Windows x64 portable release is `v1.0.0` on GitHub. The asset is the portable executable. There is no installer.
 
-Image lines stay atomic in the editor: click selects the image, and the marker text is not an ordinary caret target. Selected images can be resized from corners and edges. The current Windows x64 portable release is `v1.0.2`.
+Image lines stay atomic in the editor: click selects the image, and the marker text is not an ordinary caret target. Selected images can be resized from corners and edges. The current Windows x64 portable release is `v1.0.3`.
 
-In-tree Windows tab bar: + opens a new tab. Hovering a tab shows a small x that closes that tab through the existing dirty-tab prompt. This is not in published `v1.0.2` yet.
+In-tree Windows tab bar: + opens a new tab. Hovering a tab shows a small x that closes that tab through the existing dirty-tab prompt. This is in published `v1.0.3`.
 
 ## Portable auto-update
 
 Windows portable auto-update is locked. Linux stays deferred.
 
-- The Windows binary carries its own version. The in-tree version for this work is `1.0.3`, newer than published `v1.0.2`. About shows that version.
+- The Windows binary carries its own version. The in-tree version for this work is `1.0.3`. About shows that version.
 - Help > Check for Updates always checks the latest GitHub release of `h2mCoreAi/BareNotes` and reports the result.
 - After the window is usable, BareNotes checks that same release asynchronously. Launch stays independent of the network.
 - If a newer Windows x64 asset exists, BareNotes prompts. A launch-time decline stores that version in `BareNotes.state\update.txt` and stays quiet until a still-newer release. Help > Check for Updates still offers that declined version.
@@ -405,8 +405,8 @@ Windows portable auto-update is locked. Linux stays deferred.
 - If the executable directory is not writable, BareNotes reports the newer version and does not replace the file.
 - The check and download use HTTPS and GitHub hosts only. Verify the PE header, the asset size when GitHub reports it, and SHA-256 when the release publishes a digest. Stream the download to disk beside the executable.
 - WinHTTP and BCrypt stay in `src/win/`. No installer, registry write, background service, bundled runtime, or second product.
-- Published `v1.0.1` cannot update itself. The user downloads `v1.0.2` once. Later releases can replace that copy.
-- The current Windows x64 portable release is `v1.0.2`, which includes this updater.
+- Published `v1.0.1` cannot update itself. The user downloads `v1.0.2` or later once. Later releases can replace that copy.
+- The current Windows x64 portable release is `v1.0.3`, which includes this updater.
 
 ## Speed and memory checks
 

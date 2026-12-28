@@ -2,7 +2,7 @@
 
 ## Status
 
-Milestone 10 is done. Linux is deferred. Windows finish is done. Windows x64 portable release v1.0.2 is published. In-tree Windows 1.0.3 has a tab-bar + for a new tab, a hover x to close a tab, and image resize from corners and edges. That UI is not in published `v1.0.2` yet.
+Milestone 10 is done. Linux is deferred. Windows finish is done. Windows x64 portable release v1.0.3 is published. That release includes the tab-bar + and hover x, and image resize from corners and edges.
 
 ## Done
 
@@ -39,6 +39,7 @@ Milestone 10 is done. Linux is deferred. Windows finish is done. Windows x64 por
 - GitHub release `v1.0.2`: https://github.com/h2mCoreAi/BareNotes/releases/tag/v1.0.2 with portable asset `BareNotes-v1.0.2-windows-x64.exe`.
 - Tab bar: + opens a new tab. Hovering a tab shows a small x that closes that tab through the dirty-tab prompt. File > New, Ctrl+N, File > Close Tab, and Ctrl+W still work. Release rebuilt. Live hover, +, and close clicks were not launched.
 - Image resize: click an image, then drag a corner or edge handle. Aspect ratio stays locked. Original sidecar pixels stay. Display width persists as `[[image:FILENAME|WIDTH]]`. Undo restores the previous size in one step. Decode stays at the shown size. Release rebuilt. `BareNotesImageTest` passed. Live click-and-drag was not launched.
+- GitHub release `v1.0.3`: https://github.com/h2mCoreAi/BareNotes/releases/tag/v1.0.3 with portable asset `BareNotes-v1.0.3-windows-x64.exe`.
 
 ## Next step
 
