@@ -107,7 +107,7 @@ A line is an image line only when all of these are true:
 
 - The whole line is exactly `[[image:FILENAME]]` or `[[image:FILENAME|WIDTH]]`
 - `FILENAME` is a single path segment: no slash, no backslash, no `..`
-- If `|WIDTH` is present, `WIDTH` is a positive decimal integer. Display then clamps that width to 16 through the image's natural pixel width
+- If `|WIDTH` is present, `WIDTH` is a positive decimal integer. Display then clamps that width to 16 through the current editor content width. `WIDTH` may be larger than the image's natural pixel width
 - The file `FILENAME` exists in that document's sidecar directory
 - If the sidecar also has a file whose name is exactly the whole inner text, including a `|WIDTH` suffix, that exact file wins and the line has no stored width
 
@@ -119,7 +119,7 @@ Image lines occupy one logical line for caret, go-to-line, and the status bar. L
 
 In the editor, an image line is an atomic image, not editable marker text. Clicking or double-clicking the image selects the whole image line, including the line break when present. The caret does not land inside the image marker from mouse hit-testing. Left and Right, including Ctrl+Left and Ctrl+Right, move the caret across the image as one unit. A selection that only partly covers an image line expands to the whole image line. Typing or Enter with no selection while the caret is inside the marker, or at the marker end before the line break, inserts after the image line. A selected image is replaced as a unit. Backspace and Delete remove the whole image line when the caret is at its start, inside it, or immediately after it, or when the image line is selected. Find still searches the marker text; after a find, the editor selects the image line if the match lies on that line. Replace may still change marker text. The on-disk note stores `[[image:FILENAME]]`, or `[[image:FILENAME|WIDTH]]` after the user resizes that image.
 
-A selected image shows eight resize handles: four corners and four edge midpoints. Dragging a handle changes the displayed size and keeps the original aspect ratio. The sidecar original stays unchanged. Resize is display-only. Minimum display width is 16 pixels. Maximum display width is the image's natural pixel width. The shown width is the stored width, or the default fit when no width is stored, then clamped to the current content width. Zoom still scales text only. Image display size does not follow zoom.
+A selected image shows eight resize handles: four corners and four edge midpoints. Dragging a handle changes the displayed size and keeps the original aspect ratio. The sidecar original stays unchanged. Resize is display-only. Minimum display width is 16 pixels, or the natural width when that is smaller. Maximum display width is the current editor content width. A resize may scale above the image's natural pixel width, up to that editor width. The shown width is the stored width, or the default fit when no width is stored, then clamped to the current content width. Images never extend past the editor, and image overflow never turns on horizontal scrolling. Zoom still scales text only. Image display size does not follow zoom.
 
 A handle drag previews the new size immediately and writes one marker change on mouse-up, so undo restores the previous size in one step. Clicking the image body still selects it. Dragging from the image body still extends the selection.
 
@@ -146,7 +146,7 @@ Intake:
 Display:
 
 - Images draw inline. With no stored width, they use the current default: natural width, or the content width when the image is wider than the editor
-- After a resize, they draw at the stored width, still clamped to the current content width, with height following the original aspect ratio
+- After a resize, they draw at the stored width, clamped to the current content width, with height following the original aspect ratio. That stored width may be larger than the natural pixel width
 - Decode only to that shown display size. Do not keep a larger decoded buffer
 - The sidecar file is the source of truth for pixels after the bytes have been written. Resize never rewrites those pixels
 
@@ -204,7 +204,7 @@ Rules that implementation must keep:
 - One UTF-8 gap buffer per tab. No extra full-document copy for undo, layout, or save.
 - Undo records are operations: inserted or deleted UTF-8 slices, caret, and image file identity. Undo does not store decoded pixels.
 - After an image is written to the sidecar or session folder, the document keeps the file name, not the compressed bytes, unless a save or undo still needs those bytes. Pixel size may be read from the sidecar on demand.
-- Decode only to the scaled display size for the current content width.
+- Decode only to the scaled display size for the current shown width.
 - Keep scaled bitmaps only for image lines that intersect the visible client area, plus one screen of margin. Cache at most one scaled bitmap per visible path, at that image's current shown width.
 - Hidden tabs drop every scaled bitmap. They keep the text buffer and metadata.
 - Clipboard intake may hold a native bitmap only until PNG or original bytes are written; then release it.
@@ -388,7 +388,7 @@ The Windows icon is done: `src/win/barenotes.ico`, original peach notepad mark, 
 
 The first Windows x64 portable release is `v1.0.0` on GitHub. The asset is the portable executable. There is no installer.
 
-Image lines stay atomic in the editor: click selects the image, and the marker text is not an ordinary caret target. Selected images can be resized from corners and edges. The current Windows x64 portable release is `v1.0.3`.
+Image lines stay atomic in the editor: click selects the image, and the marker text is not an ordinary caret target. Selected images can be resized from corners and edges. Handle drag must stay alive through preview and commit on mouse-up. Resize may enlarge past the original pixel width, up to the editor width, and never past that width. The current Windows x64 portable release is `v1.0.3`. The drag fix and editor-width enlarge cap are in the tree and are not in that release yet.
 
 In-tree Windows tab bar: + opens a new tab. Hovering a tab shows a small x that closes that tab through the existing dirty-tab prompt. This is in published `v1.0.3`.
 

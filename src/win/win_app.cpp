@@ -1383,9 +1383,6 @@ bool WinPlatform::print_document(App& app) {
               stored = app.image_line_display_width(tab, logical);
             }
             int dst_w = stored > 0 ? stored : src_w;
-            if (dst_w > src_w) {
-              dst_w = src_w;
-            }
             int dst_h = scaled_image_height(src_w, src_h, dst_w);
             if (dst_w > print_w) {
               dst_h = static_cast<int>((static_cast<long long>(dst_h) * print_w + dst_w / 2) / dst_w);
@@ -1434,9 +1431,6 @@ bool WinPlatform::print_document(App& app) {
             int dst_w = print_w;
             if (!path.empty() && read_image_size(path, src_w, src_h) && src_w > 0 && src_h > 0) {
               dst_w = stored > 0 ? stored : src_w;
-              if (dst_w > src_w) {
-                dst_w = src_w;
-              }
               int dst_h = scaled_image_height(src_w, src_h, dst_w);
               if (dst_w > print_w) {
                 dst_h = static_cast<int>((static_cast<long long>(dst_h) * print_w + dst_w / 2) / dst_w);
@@ -1762,27 +1756,30 @@ bool WinPlatform::image_line_selected(std::size_t start, std::size_t marker_end)
   return doc.has_selection() && doc.selection_begin() <= start && doc.selection_end() >= marker_end;
 }
 
-bool WinPlatform::image_client_rect(int logical_line, ImageRect& rect) const {
+bool WinPlatform::image_client_rect(int logical_line, ImageRect& rect) {
   rect = {};
-  if (!hwnd_ || !app_ || logical_line < 1 || logical_line > static_cast<int>(line_starts_.size()) ||
-      logical_line > static_cast<int>(line_ys_.size()) ||
-      logical_line > static_cast<int>(line_heights_.size())) {
+  if (!hwnd_ || !app_ || app_->tab_count() <= 0 || logical_line < 1) {
     return false;
   }
-  std::size_t start = line_starts_[static_cast<std::size_t>(logical_line - 1)];
-  std::size_t end = logical_line < static_cast<int>(line_starts_.size())
-                        ? line_starts_[static_cast<std::size_t>(logical_line)] - 1
-                        : view_of(app_->active_document().text()).size();
+  ensure_layout();
+  if (logical_line > static_cast<int>(line_starts_.size()) ||
+      logical_line > static_cast<int>(line_ys_.size())) {
+    return false;
+  }
+  std::size_t start = 0;
+  std::size_t end = 0;
+  logical_line_bounds(logical_line, start, end);
   if (!range_is_image(start, end, nullptr)) {
     return false;
   }
   const RECT editor = editor_rect();
   const int pad_x = MulDiv(kPadX96, dpi(), 96);
   const int pad_y = MulDiv(kPadY96, dpi(), 96);
+  const int lh = layout_line_height_ > 0 ? layout_line_height_ : 16;
   rect.x = editor.left + pad_x - scroll_x_;
   rect.y = editor.top + pad_y + line_ys_[static_cast<std::size_t>(logical_line - 1)] - scroll_y_;
   rect.w = image_display_width(start, end);
-  rect.h = line_heights_[static_cast<std::size_t>(logical_line - 1)];
+  rect.h = range_line_height(start, end, lh);
   return rect.w > 0 && rect.h > 0;
 }
 
@@ -1860,10 +1857,7 @@ void WinPlatform::update_image_resize(int x, int y) {
     return;
   }
   const int content_w = wrap_width();
-  int max_width = resize_natural_w_ > 0 ? resize_natural_w_ : content_w;
-  if (content_w > 0 && max_width > content_w) {
-    max_width = content_w;
-  }
+  int max_width = content_w > 0 ? content_w : 1;
   int min_width = kMinImageDisplayWidth;
   if (resize_natural_w_ > 0 && resize_natural_w_ < min_width) {
     min_width = resize_natural_w_;
@@ -1885,7 +1879,6 @@ void WinPlatform::update_image_resize(int x, int y) {
   }
   resize_preview_width_ = preview;
   invalidate_layout();
-  update_scrollbars();
   invalidate_editor();
 }
 
@@ -2471,20 +2464,6 @@ void WinPlatform::refine_visible_metrics() {
 }
 
 void WinPlatform::drop_image_cache() {
-  if (resizing_image_) {
-    resizing_image_ = false;
-    resize_line_ = 0;
-    resize_handle_ = ImageHandle::None;
-    resize_preview_width_ = 0;
-    resize_start_width_ = 0;
-    resize_natural_w_ = 0;
-    resize_natural_h_ = 0;
-    resize_start_rect_ = {};
-    dragging_ = false;
-    if (hwnd_ && GetCapture() == hwnd_) {
-      ReleaseCapture();
-    }
-  }
   image_cache_.clear();
   image_cache_tab_ = -1;
 }
@@ -3447,6 +3426,9 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
           suggested->right - suggested->left,
           suggested->bottom - suggested->top,
           SWP_NOZORDER | SWP_NOACTIVATE);
+      if (resizing_image_) {
+        cancel_image_resize();
+      }
       drop_image_cache();
       ensure_font();
       layout();
@@ -3682,6 +3664,9 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
         if (selected >= 0) {
           app_->select_tab(selected);
         }
+        if (resizing_image_) {
+          cancel_image_resize();
+        }
         drop_image_cache();
         refresh_chrome();
         SetFocus(hwnd);
@@ -3738,6 +3723,13 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
       const int x = GET_X_LPARAM(lparam);
       const int y = GET_Y_LPARAM(lparam);
       const RECT editor = editor_rect();
+      if (app_ && !key_down(VK_SHIFT) && begin_image_resize(x, y)) {
+        dragging_image_ = false;
+        preferred_x_ = -1;
+        SetCapture(hwnd);
+        after_caret();
+        return 0;
+      }
       if (y >= editor.top && y < editor.bottom && app_) {
         const bool shift = key_down(VK_SHIFT);
         dragging_image_ = false;
@@ -3780,6 +3772,13 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
       const int x = GET_X_LPARAM(lparam);
       const int y = GET_Y_LPARAM(lparam);
       const RECT editor = editor_rect();
+      if (app_ && !key_down(VK_SHIFT) && begin_image_resize(x, y)) {
+        dragging_image_ = false;
+        preferred_x_ = -1;
+        SetCapture(hwnd);
+        after_caret();
+        return 0;
+      }
       if (y >= editor.top && y < editor.bottom && app_ && app_->tab_count() > 0) {
         const TextView text = view_of(app_->active_document().text());
         std::size_t pos = hit_test(x, y);

@@ -50,6 +50,7 @@ endif()
 if(WIN32)
   add_executable(BareNotesImageTest
     src/win/win_image.cpp
+    src/win/win_image_resize.cpp
     src/win/win_image_test.cpp
   )
   target_include_directories(BareNotesImageTest PRIVATE src)

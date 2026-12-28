@@ -99,7 +99,7 @@ void scaled_size(int src_w, int src_h, int pixel_width, int& dst_w, int& dst_h) 
   if (pixel_width < 1) {
     pixel_width = 1;
   }
-  if (dst_w > pixel_width) {
+  if (dst_w != pixel_width) {
     dst_h = static_cast<int>((static_cast<long long>(dst_h) * pixel_width + dst_w / 2) / dst_w);
     if (dst_h < 1) {
       dst_h = 1;

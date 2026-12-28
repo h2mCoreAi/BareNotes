@@ -119,7 +119,7 @@ class WinPlatform final : public Platform {
       std::size_t& select_end);
   int image_display_width(std::size_t start, std::size_t end) const;
   bool image_line_selected(std::size_t start, std::size_t marker_end) const;
-  bool image_client_rect(int logical_line, ImageRect& rect) const;
+  bool image_client_rect(int logical_line, ImageRect& rect);
   bool hit_selected_image_handle(int x, int y, ImageHandle& handle, int& logical_line, ImageRect& rect);
   bool begin_image_resize(int x, int y);
   void update_image_resize(int x, int y);

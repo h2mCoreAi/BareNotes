@@ -1,5 +1,6 @@
 #include "win/win_file.hpp"
 #include "win/win_image.hpp"
+#include "win/win_image_resize.hpp"
 
 #include <windows.h>
 
@@ -72,7 +73,80 @@ std::string wide_to_utf8(const std::wstring& wide) {
 
 }  // namespace
 
+int test_image_resize_helpers() {
+  const bn::ImageRect rect{40, 80, 200, 100};
+  const int dpi = 96;
+  if (bn::hit_image_handle(rect, 40, 80, dpi) != bn::ImageHandle::NW) {
+    return fail("NW handle miss");
+  }
+  if (bn::hit_image_handle(rect, 140, 80, dpi) != bn::ImageHandle::N) {
+    return fail("N handle miss");
+  }
+  if (bn::hit_image_handle(rect, 240, 80, dpi) != bn::ImageHandle::NE) {
+    return fail("NE handle miss");
+  }
+  if (bn::hit_image_handle(rect, 240, 130, dpi) != bn::ImageHandle::E) {
+    return fail("E handle miss");
+  }
+  if (bn::hit_image_handle(rect, 240, 180, dpi) != bn::ImageHandle::SE) {
+    return fail("SE handle miss");
+  }
+  if (bn::hit_image_handle(rect, 140, 180, dpi) != bn::ImageHandle::S) {
+    return fail("S handle miss");
+  }
+  if (bn::hit_image_handle(rect, 40, 180, dpi) != bn::ImageHandle::SW) {
+    return fail("SW handle miss");
+  }
+  if (bn::hit_image_handle(rect, 40, 130, dpi) != bn::ImageHandle::W) {
+    return fail("W handle miss");
+  }
+  if (bn::hit_image_handle(rect, 140, 130, dpi) != bn::ImageHandle::None) {
+    return fail("image body hit a handle");
+  }
+  if (bn::hit_image_handle(rect, 10, 10, dpi) != bn::ImageHandle::None) {
+    return fail("far point hit a handle");
+  }
+
+  const int grown =
+      bn::preview_width_for_handle(bn::ImageHandle::SE, rect, 280, 200, 400, 200, 16, 400);
+  if (grown <= rect.w) {
+    return fail("SE drag right did not grow preview width");
+  }
+  const int shrunk =
+      bn::preview_width_for_handle(bn::ImageHandle::SE, rect, 180, 150, 400, 200, 16, 400);
+  if (shrunk >= rect.w) {
+    return fail("SE drag left did not shrink preview width");
+  }
+  const int clamped_min =
+      bn::preview_width_for_handle(bn::ImageHandle::E, rect, 41, 130, 400, 200, 16, 400);
+  if (clamped_min != 16) {
+    return fail("preview width did not clamp to minimum");
+  }
+  const int clamped_max =
+      bn::preview_width_for_handle(bn::ImageHandle::E, rect, 900, 130, 400, 200, 16, 400);
+  if (clamped_max != 400) {
+    return fail("preview width did not clamp to maximum");
+  }
+  if (bn::shown_image_width(0, 200, 800) != 200) {
+    return fail("unsized image did not keep natural width");
+  }
+  if (bn::shown_image_width(0, 1200, 800) != 800) {
+    return fail("unsized wide image did not fit content width");
+  }
+  if (bn::shown_image_width(600, 200, 800) != 600) {
+    return fail("stored width above natural was rejected");
+  }
+  if (bn::shown_image_width(1200, 200, 800) != 800) {
+    return fail("stored width did not clamp to content width");
+  }
+  return 0;
+}
+
 int main() {
+  if (test_image_resize_helpers() != 0) {
+    return 1;
+  }
+
   bn::ScaledBitmap src;
   src.width = 4;
   src.height = 2;
@@ -138,6 +212,11 @@ int main() {
   if (!bn::wic_decode_image_scaled(path, 2, scaled) || scaled.width != 2 || scaled.height != 1) {
     DeleteFileW(wide.c_str());
     return fail("decode_image_scaled failed");
+  }
+  bn::ScaledBitmap enlarged;
+  if (!bn::wic_decode_image_scaled(path, 8, enlarged) || enlarged.width != 8 || enlarged.height != 4) {
+    DeleteFileW(wide.c_str());
+    return fail("decode_image_scaled did not enlarge past natural width");
   }
   if (scaled.bgra.size() != 2u * 1u * 4u) {
     DeleteFileW(wide.c_str());

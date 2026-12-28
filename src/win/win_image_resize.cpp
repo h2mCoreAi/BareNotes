@@ -127,9 +127,6 @@ int shown_image_width(int stored_width, int natural_width, int content_width) {
     return content_width;
   }
   int width = stored_width > 0 ? stored_width : natural_width;
-  if (width > natural_width) {
-    width = natural_width;
-  }
   if (stored_width > 0) {
     const int min_width =
         natural_width < kMinImageDisplayWidth ? natural_width : kMinImageDisplayWidth;
