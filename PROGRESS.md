@@ -2,7 +2,7 @@
 
 ## Status
 
-Milestone 10 is done. Linux is deferred. Windows finish is done. Windows x64 portable release v1.0.3 is published. In-tree Windows is 1.0.4: image handle drag stays alive, resize may enlarge up to the editor width, and the hovered tab close x is red. Those fixes are not in published `v1.0.3` yet.
+Milestone 10 is done. Linux is deferred. Windows finish is done. Windows x64 portable release v1.0.4 is published.
 
 ## Done
 
@@ -43,12 +43,13 @@ Milestone 10 is done. Linux is deferred. Windows finish is done. Windows x64 por
 - Image resize drag fix: handle drag was cancelled as soon as preview started, because cache drop and scrollbar `WM_SIZE` aborted the resize. Cache drop now only clears bitmaps. Preview no longer refreshes scrollbars. Handle hits use the painted image rect. Double-click on a handle can start a drag. Release rebuilt. `BareNotesImageTest` passed. The user launched the local Release build and confirmed handle drag works.
 - Image enlarge cap: resize may scale past the original pixel width, up to the editor content width. Images never extend past the editor. Decode scales to the shown size. Release rebuilt. `BareNotesImageTest` passed. The user launched the local Release build and confirmed enlarge works.
 - Tab close x: hovering a tab draws a red x so the close mark stays visible. The first custom-draw paint did not show a red x in the opened Release build. The hovered x is now drawn after the tab `WM_PAINT`. Release rebuilt. The user opened the local Release build and confirmed the hovered x is red.
+- GitHub release `v1.0.4`: https://github.com/h2mCoreAi/BareNotes/releases/tag/v1.0.4 with portable asset `BareNotes-v1.0.4-windows-x64.exe`.
 
 ## Next step
 
 Linux stays deferred. Do not resume WSL, Virtual Machine Platform repair, or the Linux window unless the user asks.
 
-The user asked to commit, push, and release Windows 1.0.4 with the image-resize drag fix, editor-width enlarge cap, and red tab close x. Publish `v1.0.4` after the versioned Release build.
+Wait for the user before a version bump or GitHub release.
 
 Windows build: `powershell -File tools\build-windows.ps1 -Config Release`
 
