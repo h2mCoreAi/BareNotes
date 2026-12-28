@@ -1,6 +1,7 @@
 #include "core/app.hpp"
 
 #include "core/encoding.hpp"
+#include "core/image_marker.hpp"
 #include "platform/platform.hpp"
 
 #include <cstddef>
@@ -16,8 +17,6 @@ namespace bn {
 namespace {
 
 constexpr std::size_t kNpos = static_cast<std::size_t>(-1);
-constexpr std::string_view kImagePrefix = "[[image:";
-constexpr std::string_view kImageSuffix = "]]";
 
 std::string file_name(std::string_view path) {
   const auto slash = path.find_last_of("\\/");
@@ -179,39 +178,27 @@ std::string copy_range(const GapBuffer& text, std::size_t pos, std::size_t len) 
   return out;
 }
 
-bool valid_image_filename(std::string_view filename) {
-  if (filename.empty() || filename == "." || filename == "..") {
+struct SidecarLookup {
+  const Platform* platform = nullptr;
+  std::string_view dir;
+};
+
+bool sidecar_name_exists(void* user, std::string_view filename) {
+  const auto* lookup = static_cast<const SidecarLookup*>(user);
+  if (!lookup || !lookup->platform || lookup->dir.empty() || filename.empty()) {
     return false;
   }
-  if (filename.find("..") != std::string_view::npos) {
-    return false;
-  }
-  for (char c : filename) {
-    if (c == '/' || c == '\\') {
-      return false;
-    }
-  }
-  return true;
+  return lookup->platform->file_exists(join_path(lookup->dir, filename));
 }
 
-bool parse_image_marker(std::string_view line, std::string& filename) {
-  filename.clear();
-  if (line.size() <= kImagePrefix.size() + kImageSuffix.size()) {
-    return false;
-  }
-  if (line.substr(0, kImagePrefix.size()) != kImagePrefix) {
-    return false;
-  }
-  if (line.substr(line.size() - kImageSuffix.size()) != kImageSuffix) {
-    return false;
-  }
-  const std::string_view name =
-      line.substr(kImagePrefix.size(), line.size() - kImagePrefix.size() - kImageSuffix.size());
-  if (!valid_image_filename(name)) {
-    return false;
-  }
-  filename.assign(name);
-  return true;
+bool parse_document_image_marker(
+    const Platform& platform,
+    const Document& document,
+    std::string_view line,
+    std::string& filename,
+    int* display_width) {
+  SidecarLookup lookup{&platform, document.sidecar_dir()};
+  return parse_image_marker(line, filename, display_width, sidecar_name_exists, &lookup);
 }
 
 int line_number_at(const GapBuffer& text, std::size_t pos) {
@@ -519,14 +506,19 @@ bool name_in_list(const std::vector<std::string>& names, std::string_view name) 
   return false;
 }
 
-void collect_text_image_names(const GapBuffer& text, std::vector<std::string>& names) {
+void collect_text_image_names(
+    const Platform& platform,
+    const Document& document,
+    std::vector<std::string>& names) {
+  const GapBuffer& text = document.text();
   std::size_t start = 0;
   for (std::size_t i = 0; i <= text.size(); ++i) {
     if (i < text.size() && text.at(i) != '\n') {
       continue;
     }
     std::string filename;
-    if (parse_image_marker(copy_range(text, start, i - start), filename)) {
+    if (parse_document_image_marker(
+            platform, document, copy_range(text, start, i - start), filename, nullptr)) {
       add_unique_name(names, filename);
     }
     start = i + 1;
@@ -1211,7 +1203,8 @@ void App::copy() {
   }
   std::string selected_name;
   const bool exactly_one_image =
-      image_count == 1 && parse_image_marker(selected_line, selected_name);
+      image_count == 1 &&
+      parse_document_image_marker(platform_, document, selected_line, selected_name, nullptr);
   if (exactly_one_image) {
     png_bytes_for_image(single_path, png);
   } else if (image_count > 1 && !document.path().empty()) {
@@ -1337,7 +1330,8 @@ bool App::is_image_line(int tab_index, int line) const {
     return false;
   }
   std::string filename;
-  if (!parse_image_marker(copy_range(document.text(), start, end - start), filename)) {
+  if (!parse_document_image_marker(
+          platform_, document, copy_range(document.text(), start, end - start), filename, nullptr)) {
     return false;
   }
   if (document.sidecar_dir().empty()) {
@@ -1357,10 +1351,99 @@ std::string App::image_line_path(int tab_index, int line) const {
     return {};
   }
   std::string filename;
-  if (!parse_image_marker(copy_range(document.text(), start, end - start), filename)) {
+  if (!parse_document_image_marker(
+          platform_, document, copy_range(document.text(), start, end - start), filename, nullptr)) {
     return {};
   }
   return join_path(document.sidecar_dir(), filename);
+}
+
+int App::image_line_display_width(int tab_index, int line) const {
+  if (!is_image_line(tab_index, line)) {
+    return 0;
+  }
+  const Document& document = this->document(tab_index);
+  std::size_t start = 0;
+  std::size_t end = 0;
+  if (!line_bounds(document.text(), line, start, end)) {
+    return 0;
+  }
+  std::string filename;
+  int display_width = 0;
+  if (!parse_document_image_marker(
+          platform_,
+          document,
+          copy_range(document.text(), start, end - start),
+          filename,
+          &display_width)) {
+    return 0;
+  }
+  return display_width;
+}
+
+bool App::set_image_display_width(int line, int width) {
+  if (!is_image_line(active_, line)) {
+    return false;
+  }
+
+  Document& document = active_document();
+  std::size_t start = 0;
+  std::size_t marker_end = 0;
+  std::size_t unit_end = 0;
+  if (!image_unit_for_line(line, start, marker_end, unit_end)) {
+    return false;
+  }
+
+  const std::string current = copy_range(document.text(), start, marker_end - start);
+  std::string filename;
+  if (!parse_document_image_marker(platform_, document, current, filename, nullptr)) {
+    return false;
+  }
+
+  const std::string rewritten = format_image_marker(filename, width);
+  const std::size_t caret_before = document.caret();
+  const std::size_t anchor_before = document.anchor();
+  const bool keep_unit = (caret_before >= start && caret_before <= unit_end) ||
+                         (anchor_before >= start && anchor_before <= unit_end);
+
+  if (rewritten != current) {
+    if (keep_unit && unit_end > marker_end) {
+      document.set_caret(start, false);
+      document.set_caret(unit_end, true);
+      document.insert_utf8(rewritten + "\n");
+    } else {
+      document.set_caret(start, false);
+      document.set_caret(marker_end, true);
+      document.insert_utf8(rewritten);
+    }
+  }
+
+  if (keep_unit) {
+    std::size_t new_start = 0;
+    std::size_t new_marker_end = 0;
+    std::size_t new_unit_end = 0;
+    if (image_unit_for_line(line, new_start, new_marker_end, new_unit_end)) {
+      document.set_caret(new_start, false);
+      document.set_caret(new_unit_end, true);
+    }
+  } else if (rewritten != current) {
+    const std::ptrdiff_t delta =
+        static_cast<std::ptrdiff_t>(rewritten.size()) - static_cast<std::ptrdiff_t>(current.size());
+    auto shift = [&](std::size_t pos) {
+      if (pos > marker_end) {
+        return static_cast<std::size_t>(static_cast<std::ptrdiff_t>(pos) + delta);
+      }
+      if (pos > start) {
+        return start + rewritten.size();
+      }
+      return pos;
+    };
+    document.set_caret(shift(anchor_before), false);
+    document.set_caret(shift(caret_before), true);
+  }
+
+  persist_session();
+  return true;
 }
 
 void App::undo() {
@@ -1674,7 +1757,7 @@ bool App::migrate_sidecar(
     std::string_view note_path) {
   const std::string dest_dir = sidecar_for_note(note_path);
   std::vector<std::string> names;
-  collect_text_image_names(document.text(), names);
+  collect_text_image_names(platform_, document, names);
   for (const Document::EditRecord& record : document.undo_) {
     for (const std::string& name : record.image_names) {
       add_unique_name(names, name);
@@ -1720,7 +1803,7 @@ void App::cleanup_sidecar_after_save(
     std::string_view source_dir,
     std::string_view dest_dir) {
   std::vector<std::string> keep;
-  collect_text_image_names(document.text(), keep);
+  collect_text_image_names(platform_, document, keep);
   for (const Document::EditRecord& record : document.undo_) {
     for (const std::string& name : record.image_names) {
       add_unique_name(keep, name);
@@ -1771,7 +1854,8 @@ std::string App::allocate_image_name(const Document& document, std::string_view 
       continue;
     }
     std::string filename;
-    if (parse_image_marker(copy_range(text, start, i - start), filename)) {
+    if (parse_document_image_marker(
+            platform_, document, copy_range(text, start, i - start), filename, nullptr)) {
       const int index = marker_index(filename);
       if (index >= next) {
         next = index + 1;
@@ -1829,9 +1913,7 @@ bool App::insert_image_marker(Document& document, std::string_view filename) {
   if (!at_line_start) {
     inserted.push_back('\n');
   }
-  inserted += "[[image:";
-  inserted.append(filename);
-  inserted += "]]";
+  inserted += format_image_marker(filename, 0);
   if (!at_line_end || after >= text.size()) {
     inserted.push_back('\n');
   }

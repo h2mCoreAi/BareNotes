@@ -4,9 +4,11 @@
 #include "core/document.hpp"
 #include "core/encoding.hpp"
 #include "core/gap_buffer.hpp"
+#include "core/image_marker.hpp"
 #include "win/resource.h"
 #include "win/win_file.hpp"
 #include "win/win_image.hpp"
+#include "win/win_image_resize.hpp"
 #include "win/win_update.hpp"
 
 #include <windows.h>
@@ -43,8 +45,6 @@ constexpr UINT_PTR kSessionTimerId = 1;
 constexpr UINT kSessionIdleMs = 1500;
 constexpr UINT kUpdateCheckMsg = WM_APP + 41;
 constexpr UINT kUpdateDownloadMsg = WM_APP + 42;
-constexpr std::string_view kImagePrefix = "[[image:";
-constexpr std::string_view kImageSuffix = "]]";
 constexpr int kMinTitleGrabPx = 80;
 
 bool show_command_minimizes(int show_command) {
@@ -445,27 +445,45 @@ void copy_range(const TextView& text, std::size_t start, std::size_t end, std::s
   }
 }
 
-bool valid_image_filename(std::string_view filename) {
-  if (filename.empty() || filename == "." || filename == "..") {
+struct SidecarLookup {
+  const Platform* platform = nullptr;
+  std::string dir;
+};
+
+bool sidecar_name_exists(void* user, std::string_view filename) {
+  const auto* lookup = static_cast<const SidecarLookup*>(user);
+  if (!lookup || !lookup->platform || lookup->dir.empty() || filename.empty()) {
     return false;
   }
-  if (filename.find("..") != std::string_view::npos) {
-    return false;
+  std::string path = lookup->dir;
+  if (path.back() != '\\' && path.back() != '/') {
+    path.push_back('\\');
   }
-  for (char c : filename) {
-    if (c == '/' || c == '\\') {
-      return false;
-    }
+  path.append(filename);
+  return lookup->platform->file_exists(path);
+}
+
+std::string sidecar_file_path(std::string_view dir, std::string_view filename) {
+  std::string path(dir);
+  if (!path.empty() && path.back() != '\\' && path.back() != '/') {
+    path.push_back('\\');
   }
-  return true;
+  path.append(filename);
+  return path;
 }
 
 bool parse_image_marker_range(
+    const Platform& platform,
+    std::string_view sidecar_dir,
     const TextView& text,
     std::size_t start,
     std::size_t end,
-    std::string& filename) {
+    std::string& filename,
+    int* display_width = nullptr) {
   filename.clear();
+  if (display_width) {
+    *display_width = 0;
+  }
   if (end > text.size()) {
     end = text.size();
   }
@@ -477,23 +495,8 @@ bool parse_image_marker_range(
   }
   std::string line;
   copy_range(text, start, end, line);
-  if (line.size() <= kImagePrefix.size() + kImageSuffix.size()) {
-    return false;
-  }
-  if (line.compare(0, kImagePrefix.size(), kImagePrefix) != 0) {
-    return false;
-  }
-  if (line.compare(line.size() - kImageSuffix.size(), kImageSuffix.size(), kImageSuffix) != 0) {
-    return false;
-  }
-  const std::string_view name(
-      line.data() + kImagePrefix.size(),
-      line.size() - kImagePrefix.size() - kImageSuffix.size());
-  if (!valid_image_filename(name)) {
-    return false;
-  }
-  filename.assign(name);
-  return true;
+  SidecarLookup lookup{&platform, std::string(sidecar_dir)};
+  return parse_image_marker(line, filename, display_width, sidecar_name_exists, &lookup);
 }
 
 int space_width(HDC hdc) {
@@ -1179,6 +1182,7 @@ void WinPlatform::ensure_font() {
   }
   if (tab_ && font_) {
     SendMessageW(tab_, WM_SETFONT, reinterpret_cast<WPARAM>(font_), TRUE);
+    layout();
   }
 }
 
@@ -1354,36 +1358,37 @@ bool WinPlatform::print_document(App& app) {
         text_lh,
         [&](int, std::size_t start, std::size_t end) {
           std::string filename;
-          if (!parse_image_marker_range(text, start, end, filename) || doc.sidecar_dir().empty()) {
+          if (!parse_image_marker_range(*this, doc.sidecar_dir(), text, start, end, filename) ||
+              doc.sidecar_dir().empty()) {
             return false;
           }
-          std::string path = doc.sidecar_dir();
-          if (path.back() != '\\' && path.back() != '/') {
-            path.push_back('\\');
-          }
-          path += filename;
-          return file_exists(path);
+          return file_exists(sidecar_file_path(doc.sidecar_dir(), filename));
         },
-        [&](int, std::size_t start, std::size_t end) {
+        [&](int logical, std::size_t start, std::size_t end) {
           std::string filename;
-          if (!parse_image_marker_range(text, start, end, filename) || doc.sidecar_dir().empty()) {
+          int stored = 0;
+          if (!parse_image_marker_range(
+                  *this, doc.sidecar_dir(), text, start, end, filename, &stored) ||
+              doc.sidecar_dir().empty()) {
             return text_lh;
           }
-          std::string path = doc.sidecar_dir();
-          if (path.back() != '\\' && path.back() != '/') {
-            path.push_back('\\');
-          }
-          path += filename;
+          const std::string path = sidecar_file_path(doc.sidecar_dir(), filename);
           if (!file_exists(path)) {
             return text_lh;
           }
           int src_w = 0;
           int src_h = 0;
           if (!path.empty() && read_image_size(path, src_w, src_h) && src_w > 0 && src_h > 0) {
-            int dst_w = src_w;
-            int dst_h = src_h;
+            if (stored <= 0) {
+              stored = app.image_line_display_width(tab, logical);
+            }
+            int dst_w = stored > 0 ? stored : src_w;
+            if (dst_w > src_w) {
+              dst_w = src_w;
+            }
+            int dst_h = scaled_image_height(src_w, src_h, dst_w);
             if (dst_w > print_w) {
-              dst_h = static_cast<int>((static_cast<long long>(src_h) * print_w + src_w / 2) / src_w);
+              dst_h = static_cast<int>((static_cast<long long>(dst_h) * print_w + dst_w / 2) / dst_w);
               dst_w = print_w;
               if (dst_h < 1) {
                 dst_h = 1;
@@ -1413,15 +1418,32 @@ bool WinPlatform::print_document(App& app) {
             }
           }
           if (line.image) {
-            const std::string path = app.image_line_path(tab, line.logical_line);
+            std::string filename;
+            int stored = 0;
+            std::string path;
+            if (parse_image_marker_range(
+                    *this, doc.sidecar_dir(), text, line.start, line.end, filename, &stored) &&
+                !doc.sidecar_dir().empty()) {
+              path = sidecar_file_path(doc.sidecar_dir(), filename);
+            }
+            if (stored <= 0) {
+              stored = app.image_line_display_width(tab, line.logical_line);
+            }
             int src_w = 0;
             int src_h = 0;
             int dst_w = print_w;
             if (!path.empty() && read_image_size(path, src_w, src_h) && src_w > 0 && src_h > 0) {
-              dst_w = src_w > print_w ? print_w : src_w;
-              int dst_h = src_h;
-              if (src_w > print_w) {
-                dst_h = static_cast<int>((static_cast<long long>(src_h) * print_w + src_w / 2) / src_w);
+              dst_w = stored > 0 ? stored : src_w;
+              if (dst_w > src_w) {
+                dst_w = src_w;
+              }
+              int dst_h = scaled_image_height(src_w, src_h, dst_w);
+              if (dst_w > print_w) {
+                dst_h = static_cast<int>((static_cast<long long>(dst_h) * print_w + dst_w / 2) / dst_w);
+                dst_w = print_w;
+                if (dst_h < 1) {
+                  dst_h = 1;
+                }
               }
               if (dst_h > print_h && dst_h > 0) {
                 dst_w = static_cast<int>((static_cast<long long>(dst_w) * print_h + dst_h / 2) / dst_h);
@@ -1666,18 +1688,13 @@ bool WinPlatform::range_is_image(std::size_t start, std::size_t end, std::string
   const Document& doc = app_->active_document();
   const TextView text = view_of(doc.text());
   std::string name;
-  if (!parse_image_marker_range(text, start, end, name)) {
+  if (!parse_image_marker_range(*this, doc.sidecar_dir(), text, start, end, name)) {
     return false;
   }
   if (doc.sidecar_dir().empty()) {
     return false;
   }
-  std::string path = doc.sidecar_dir();
-  if (path.back() != '\\' && path.back() != '/') {
-    path.push_back('\\');
-  }
-  path += name;
-  if (!file_exists(path)) {
+  if (!file_exists(sidecar_file_path(doc.sidecar_dir(), name))) {
     return false;
   }
   if (filename) {
@@ -1721,20 +1738,198 @@ int WinPlatform::image_display_width(std::size_t start, std::size_t end) const {
     return content_w;
   }
   const Document& doc = app_->active_document();
-  std::string path = doc.sidecar_dir();
-  if (!path.empty() && path.back() != '\\' && path.back() != '/') {
-    path.push_back('\\');
-  }
-  path += filename;
+  const std::string path = sidecar_file_path(doc.sidecar_dir(), filename);
   int src_w = 0;
   int src_h = 0;
-  if (!path.empty() && read_image_size(path, src_w, src_h) && src_w > 0 && src_h > 0) {
-    if (src_w > content_w) {
-      return content_w;
-    }
-    return src_w;
+  if (path.empty() || !read_image_size(path, src_w, src_h) || src_w < 1 || src_h < 1) {
+    return content_w;
   }
-  return content_w;
+  int stored = 0;
+  const int logical = layout_logical_line_at(start);
+  if (resizing_image_ && logical == resize_line_ && resize_preview_width_ > 0) {
+    stored = resize_preview_width_;
+  } else if (app_) {
+    stored = app_->image_line_display_width(app_->active_tab(), logical);
+  }
+  return shown_image_width(stored, src_w, content_w);
+}
+
+bool WinPlatform::image_line_selected(std::size_t start, std::size_t marker_end) const {
+  if (!app_ || app_->tab_count() <= 0) {
+    return false;
+  }
+  const Document& doc = app_->active_document();
+  return doc.has_selection() && doc.selection_begin() <= start && doc.selection_end() >= marker_end;
+}
+
+bool WinPlatform::image_client_rect(int logical_line, ImageRect& rect) const {
+  rect = {};
+  if (!hwnd_ || !app_ || logical_line < 1 || logical_line > static_cast<int>(line_starts_.size()) ||
+      logical_line > static_cast<int>(line_ys_.size()) ||
+      logical_line > static_cast<int>(line_heights_.size())) {
+    return false;
+  }
+  std::size_t start = line_starts_[static_cast<std::size_t>(logical_line - 1)];
+  std::size_t end = logical_line < static_cast<int>(line_starts_.size())
+                        ? line_starts_[static_cast<std::size_t>(logical_line)] - 1
+                        : view_of(app_->active_document().text()).size();
+  if (!range_is_image(start, end, nullptr)) {
+    return false;
+  }
+  const RECT editor = editor_rect();
+  const int pad_x = MulDiv(kPadX96, dpi(), 96);
+  const int pad_y = MulDiv(kPadY96, dpi(), 96);
+  rect.x = editor.left + pad_x - scroll_x_;
+  rect.y = editor.top + pad_y + line_ys_[static_cast<std::size_t>(logical_line - 1)] - scroll_y_;
+  rect.w = image_display_width(start, end);
+  rect.h = line_heights_[static_cast<std::size_t>(logical_line - 1)];
+  return rect.w > 0 && rect.h > 0;
+}
+
+bool WinPlatform::hit_selected_image_handle(
+    int x,
+    int y,
+    ImageHandle& handle,
+    int& logical_line,
+    ImageRect& rect) {
+  handle = ImageHandle::None;
+  logical_line = 0;
+  rect = {};
+  if (!app_ || app_->tab_count() <= 0) {
+    return false;
+  }
+  ensure_layout();
+  const int count = static_cast<int>(line_starts_.size());
+  for (int line = 1; line <= count; ++line) {
+    std::size_t start = 0;
+    std::size_t end = 0;
+    logical_line_bounds(line, start, end);
+    if (!range_is_image(start, end, nullptr) || !image_line_selected(start, end)) {
+      continue;
+    }
+    ImageRect image{};
+    if (!image_client_rect(line, image)) {
+      continue;
+    }
+    const ImageHandle hit = hit_image_handle(image, x, y, dpi());
+    if (hit != ImageHandle::None) {
+      handle = hit;
+      logical_line = line;
+      rect = image;
+      return true;
+    }
+  }
+  return false;
+}
+
+bool WinPlatform::begin_image_resize(int x, int y) {
+  ImageHandle handle = ImageHandle::None;
+  int logical = 0;
+  ImageRect rect{};
+  if (!hit_selected_image_handle(x, y, handle, logical, rect)) {
+    return false;
+  }
+  std::size_t start = 0;
+  std::size_t end = 0;
+  logical_line_bounds(logical, start, end);
+  std::string filename;
+  if (!range_is_image(start, end, &filename)) {
+    return false;
+  }
+  const std::string path = sidecar_file_path(app_->active_document().sidecar_dir(), filename);
+  int src_w = 0;
+  int src_h = 0;
+  if (path.empty() || !read_image_size(path, src_w, src_h) || src_w < 1 || src_h < 1) {
+    return false;
+  }
+  resizing_image_ = true;
+  resize_line_ = logical;
+  resize_handle_ = handle;
+  resize_start_rect_ = rect;
+  resize_natural_w_ = src_w;
+  resize_natural_h_ = src_h;
+  resize_start_width_ = image_display_width(start, end);
+  resize_preview_width_ = resize_start_width_;
+  dragging_ = true;
+  dragging_image_ = false;
+  return true;
+}
+
+void WinPlatform::update_image_resize(int x, int y) {
+  if (!resizing_image_) {
+    return;
+  }
+  const int content_w = wrap_width();
+  int max_width = resize_natural_w_ > 0 ? resize_natural_w_ : content_w;
+  if (content_w > 0 && max_width > content_w) {
+    max_width = content_w;
+  }
+  int min_width = kMinImageDisplayWidth;
+  if (resize_natural_w_ > 0 && resize_natural_w_ < min_width) {
+    min_width = resize_natural_w_;
+  }
+  if (min_width > max_width) {
+    min_width = max_width;
+  }
+  const int preview = preview_width_for_handle(
+      resize_handle_,
+      resize_start_rect_,
+      x,
+      y,
+      resize_natural_w_,
+      resize_natural_h_,
+      min_width,
+      max_width);
+  if (preview == resize_preview_width_) {
+    return;
+  }
+  resize_preview_width_ = preview;
+  invalidate_layout();
+  update_scrollbars();
+  invalidate_editor();
+}
+
+void WinPlatform::finish_image_resize(bool commit) {
+  if (!resizing_image_) {
+    return;
+  }
+  const int line = resize_line_;
+  const int preview = resize_preview_width_;
+  const int start_width = resize_start_width_;
+  resizing_image_ = false;
+  resize_line_ = 0;
+  resize_handle_ = ImageHandle::None;
+  resize_preview_width_ = 0;
+  resize_start_width_ = 0;
+  resize_natural_w_ = 0;
+  resize_natural_h_ = 0;
+  resize_start_rect_ = {};
+  dragging_ = false;
+  if (hwnd_) {
+    ReleaseCapture();
+  }
+  if (commit && app_ && preview > 0 && preview != start_width) {
+    app_->set_image_display_width(line, preview);
+    after_edit();
+    std::size_t start = 0;
+    std::size_t marker_end = 0;
+    logical_line_bounds(line, start, marker_end);
+    std::size_t select_end = marker_end;
+    const TextView text = view_of(app_->active_document().text());
+    if (marker_end < text.size() && text.at(marker_end) == '\n') {
+      select_end = marker_end + 1;
+    }
+    select_image_unit(start, select_end);
+    after_caret();
+    return;
+  }
+  invalidate_layout();
+  update_scrollbars();
+  invalidate_editor();
+}
+
+void WinPlatform::cancel_image_resize() {
+  finish_image_resize(false);
 }
 
 std::size_t WinPlatform::snap_image_hit(int doc_x, std::size_t start, std::size_t end) const {
@@ -1912,21 +2107,11 @@ int WinPlatform::range_line_height(std::size_t start, std::size_t end, int text_
     path.push_back('\\');
   }
   path += filename;
-  const int content_w = wrap_width();
   int src_w = 0;
   int src_h = 0;
   if (!path.empty() && read_image_size(path, src_w, src_h) && src_w > 0 && src_h > 0) {
-    int dst_w = src_w;
-    int dst_h = src_h;
-    if (src_w > content_w) {
-      dst_w = content_w;
-      dst_h = static_cast<int>((static_cast<long long>(src_h) * content_w + src_w / 2) / src_w);
-      if (dst_h < 1) {
-        dst_h = 1;
-      }
-    }
-    (void)dst_w;
-    return dst_h;
+    const int dst_w = image_display_width(start, end);
+    return scaled_image_height(src_w, src_h, dst_w);
   }
   const int placeholder = text_lh * 2;
   return placeholder > text_lh ? placeholder : text_lh;
@@ -2104,10 +2289,7 @@ int WinPlatform::measure_layout_line(
       height = lh;
     }
   } else if (!wrap) {
-    int width = measure_range(hdc, text, start, end, tab_px);
-    if (image && wrap_w > width) {
-      width = wrap_w;
-    }
+    int width = image ? image_display_width(start, end) : measure_range(hdc, text, start, end, tab_px);
     if (width_out) {
       *width_out = width;
     }
@@ -2289,6 +2471,20 @@ void WinPlatform::refine_visible_metrics() {
 }
 
 void WinPlatform::drop_image_cache() {
+  if (resizing_image_) {
+    resizing_image_ = false;
+    resize_line_ = 0;
+    resize_handle_ = ImageHandle::None;
+    resize_preview_width_ = 0;
+    resize_start_width_ = 0;
+    resize_natural_w_ = 0;
+    resize_natural_h_ = 0;
+    resize_start_rect_ = {};
+    dragging_ = false;
+    if (hwnd_ && GetCapture() == hwnd_) {
+      ReleaseCapture();
+    }
+  }
   image_cache_.clear();
   image_cache_tab_ = -1;
 }
@@ -2323,10 +2519,20 @@ const ScaledBitmap* WinPlatform::cached_scaled_image(std::string_view path, int 
     drop_image_cache();
     image_cache_tab_ = app_->active_tab();
   }
-  for (const ImageCacheEntry& entry : image_cache_) {
-    if (entry.path == path && entry.pixel_width == pixel_width && !entry.bitmap.bgra.empty()) {
+  for (ImageCacheEntry& entry : image_cache_) {
+    if (entry.path != path) {
+      continue;
+    }
+    if (entry.pixel_width == pixel_width && !entry.bitmap.bgra.empty()) {
       return &entry.bitmap;
     }
+    entry.pixel_width = pixel_width;
+    entry.bitmap = {};
+    if (!decode_image_scaled(path, pixel_width, entry.bitmap)) {
+      entry.bitmap = {};
+      return nullptr;
+    }
+    return &entry.bitmap;
   }
   ImageCacheEntry entry;
   entry.path = std::string(path);
@@ -3197,6 +3403,7 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
       if (tab_ && font_) {
         SendMessageW(tab_, WM_SETFONT, reinterpret_cast<WPARAM>(font_), TRUE);
       }
+      tab_chrome_.attach(hwnd, tab_, instance_);
       sync_tabs();
       layout();
       DragAcceptFiles(hwnd, TRUE);
@@ -3258,6 +3465,46 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
       return 0;
     case WM_GETDLGCODE:
       return DLGC_WANTALLKEYS | DLGC_WANTCHARS | DLGC_WANTTAB | DLGC_WANTARROWS;
+    case WM_SETCURSOR: {
+      if (LOWORD(lparam) == HTCLIENT && hwnd_) {
+        POINT pt{};
+        GetCursorPos(&pt);
+        ScreenToClient(hwnd_, &pt);
+        ImageHandle handle = resize_handle_;
+        if (!resizing_image_) {
+          int logical = 0;
+          ImageRect rect{};
+          if (!hit_selected_image_handle(pt.x, pt.y, handle, logical, rect)) {
+            handle = ImageHandle::None;
+          }
+        }
+        if (handle != ImageHandle::None) {
+          SetCursor(LoadCursorW(nullptr, cursor_for_image_handle(handle)));
+          return TRUE;
+        }
+      }
+      break;
+    }
+    case WM_CAPTURECHANGED:
+      if (resizing_image_ && reinterpret_cast<HWND>(lparam) != hwnd_) {
+        cancel_image_resize();
+      }
+      return 0;
+    case kTabChromeNew:
+      if (app_) {
+        app_->new_tab();
+        refresh_chrome();
+        SetFocus(hwnd);
+      }
+      return 0;
+    case kTabChromeClose:
+      if (app_) {
+        app_->request_close_tab(static_cast<int>(wparam));
+        refresh_chrome();
+        SetFocus(hwnd);
+      }
+      tab_chrome_.finish_close();
+      return 0;
     case WM_COMMAND: {
       if (!app_) {
         break;
@@ -3427,6 +3674,9 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
       break;
     case WM_NOTIFY: {
       const auto* header = reinterpret_cast<NMHDR*>(lparam);
+      if (tab_ && header && header->hwndFrom == tab_ && header->code == NM_CUSTOMDRAW) {
+        return tab_chrome_.custom_draw(reinterpret_cast<NMCUSTOMDRAW*>(lparam));
+      }
       if (app_ && tab_ && header && header->hwndFrom == tab_ && header->code == TCN_SELCHANGE) {
         const int selected = TabCtrl_GetCurSel(tab_);
         if (selected >= 0) {
@@ -3490,13 +3740,25 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
       const RECT editor = editor_rect();
       if (y >= editor.top && y < editor.bottom && app_) {
         const bool shift = key_down(VK_SHIFT);
+        dragging_image_ = false;
+        if (!shift && begin_image_resize(x, y)) {
+          preferred_x_ = -1;
+          SetCapture(hwnd);
+          after_caret();
+          return 0;
+        }
         const std::size_t pos = hit_test(x, y);
         std::size_t img_start = 0;
         std::size_t img_end = 0;
         std::size_t img_select = 0;
-        dragging_image_ = false;
         if (!shift && image_unit_at(pos, img_start, img_end, img_select)) {
           select_image_unit(img_start, img_select);
+          if (begin_image_resize(x, y)) {
+            preferred_x_ = -1;
+            SetCapture(hwnd);
+            after_caret();
+            return 0;
+          }
           dragging_image_ = true;
           drag_image_start_ = img_start;
           drag_image_marker_end_ = img_end;
@@ -3548,6 +3810,10 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
       return 0;
     }
     case WM_MOUSEMOVE:
+      if (resizing_image_ && app_) {
+        update_image_resize(GET_X_LPARAM(lparam), GET_Y_LPARAM(lparam));
+        return 0;
+      }
       if (dragging_ && app_) {
         const int x = GET_X_LPARAM(lparam);
         const int y = GET_Y_LPARAM(lparam);
@@ -3579,6 +3845,10 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
       }
       return 0;
     case WM_LBUTTONUP:
+      if (resizing_image_) {
+        finish_image_resize(true);
+        return 0;
+      }
       if (dragging_) {
         dragging_ = false;
         ReleaseCapture();
@@ -3737,7 +4007,7 @@ void WinPlatform::layout() {
   }
   RECT client{};
   GetClientRect(hwnd_, &client);
-  MoveWindow(tab_, 0, 0, client.right, tab_bar_height(), TRUE);
+  tab_chrome_.layout(client.right, tab_bar_height(), dpi());
   if (status_) {
     SendMessageW(status_, WM_SIZE, 0, 0);
     ShowWindow(status_, show_status_ ? SW_SHOW : SW_HIDE);
@@ -3748,6 +4018,7 @@ void WinPlatform::sync_tabs() {
   if (!tab_ || !app_) {
     return;
   }
+  tab_chrome_.prepare(dpi());
   TabCtrl_DeleteAllItems(tab_);
   const int count = app_->tab_count();
   for (int i = 0; i < count; ++i) {
@@ -3767,6 +4038,7 @@ void WinPlatform::sync_tabs() {
   if (active >= 0) {
     TabCtrl_SetCurSel(tab_, active);
   }
+  tab_chrome_.sync(dpi());
 }
 
 void WinPlatform::update_status() {
@@ -4021,16 +4293,17 @@ void WinPlatform::paint(HDC hdc, const RECT& client) {
               if (y + line.height < editor.top || y >= editor.bottom) {
                 return true;
               }
+              const int img_w = image_display_width(line.start, line.end);
               if (selected && sel_end > line.start && sel_begin < line.end) {
-                RECT hi{x0, y, x0 + content_w, y + line.height};
+                RECT hi{x0, y, x0 + img_w, y + line.height};
                 FillRect(mem, &hi, reinterpret_cast<HBRUSH>(COLOR_HIGHLIGHT + 1));
               }
               const ScaledBitmap* bitmap =
-                  path.empty() ? nullptr : cached_scaled_image(path, content_w);
+                  path.empty() ? nullptr : cached_scaled_image(path, img_w);
               if (bitmap) {
                 blit_bgra(mem, x0, y, *bitmap);
               } else {
-                RECT box{x0, y, x0 + content_w, y + line.height};
+                RECT box{x0, y, x0 + img_w, y + line.height};
                 FillRect(mem, &box, reinterpret_cast<HBRUSH>(COLOR_BTNFACE + 1));
                 const std::string name = path_file_name(path);
                 const std::wstring wide = utf8_to_wide(name.empty() ? "image" : name, false);
@@ -4041,6 +4314,9 @@ void WinPlatform::paint(HDC hdc, const RECT& client) {
                     static_cast<int>(wide.size()),
                     &box,
                     DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX);
+              }
+              if (image_line_selected(line.start, line.end)) {
+                paint_image_handles(mem, ImageRect{x0, y, img_w, line.height}, dpi());
               }
               return true;
             }

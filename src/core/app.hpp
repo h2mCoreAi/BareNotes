@@ -61,6 +61,8 @@ class App {
   bool insert_image_file(std::string_view source_path);
   bool is_image_line(int tab_index, int line) const;
   std::string image_line_path(int tab_index, int line) const;
+  int image_line_display_width(int tab_index, int line) const;
+  bool set_image_display_width(int line, int width);
   void undo();
   void redo();
 

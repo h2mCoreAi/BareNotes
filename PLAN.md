@@ -25,7 +25,7 @@ BareNotes must do this classic text-editing set:
 
 - Plain text editing
 - New, open, save, and save as
-- Tabs; each tab is its own document
+- Tabs; each tab is its own document. The tab bar has a + that opens a new tab. Hovering a tab shows a small x that closes that tab. File > New, Ctrl+N, File > Close Tab, and Ctrl+W still work.
 - Cut, copy, and paste
 - Undo and redo
 - Find and replace
@@ -78,7 +78,7 @@ Core talks to the backend only through these jobs:
 - Read and write files and directories by UTF-8 path
 - Report the executable directory and a writable session directory
 - Open, read, and write the clipboard as typed payloads
-- Decode an image file to a scaled BGRA bitmap for a given pixel width, or fail
+- Decode an image file to a scaled BGRA bitmap for a given pixel width, or fail. That width is the shown display width, not always the content width
 - Encode a clipboard bitmap to PNG bytes
 - Print a laid-out page
 - Show open, save, font, and page-setup dialogs
@@ -105,15 +105,23 @@ A line is a maximal run of UTF-8 ending at the document line break, or at end of
 
 A line is an image line only when all of these are true:
 
-- The whole line is exactly `[[image:FILENAME]]`
+- The whole line is exactly `[[image:FILENAME]]` or `[[image:FILENAME|WIDTH]]`
 - `FILENAME` is a single path segment: no slash, no backslash, no `..`
+- If `|WIDTH` is present, `WIDTH` is a positive decimal integer. Display then clamps that width to 16 through the image's natural pixel width
 - The file `FILENAME` exists in that document's sidecar directory
+- If the sidecar also has a file whose name is exactly the whole inner text, including a `|WIDTH` suffix, that exact file wins and the line has no stored width
 
-Otherwise the line is ordinary text, even if it looks like a marker. The editor does not parse Markdown. It only recognizes that one whole-line form.
+Otherwise the line is ordinary text, even if it looks like a marker. The editor does not parse Markdown. It only recognizes those two whole-line forms.
+
+Parse prefers an existing sidecar file named by the whole inner text. Only when that file is absent does the parser treat a trailing `|` plus digits as a stored display width.
 
 Image lines occupy one logical line for caret, go-to-line, and the status bar. Layout gives that line the height of the scaled image, or of a placeholder.
 
-In the editor, an image line is an atomic image, not editable marker text. Clicking or double-clicking the image selects the whole image line, including the line break when present. The caret does not land inside the `[[image:FILENAME]]` marker from mouse hit-testing. Left and Right, including Ctrl+Left and Ctrl+Right, move the caret across the image as one unit. A selection that only partly covers an image line expands to the whole image line. Typing or Enter with no selection while the caret is inside the marker, or at the marker end before the line break, inserts after the image line. A selected image is replaced as a unit. Backspace and Delete remove the whole image line when the caret is at its start, inside it, or immediately after it, or when the image line is selected. Find still searches the marker text; after a find, the editor selects the image line if the match lies on that line. Replace may still change marker text. The on-disk note still stores `[[image:FILENAME]]`.
+In the editor, an image line is an atomic image, not editable marker text. Clicking or double-clicking the image selects the whole image line, including the line break when present. The caret does not land inside the image marker from mouse hit-testing. Left and Right, including Ctrl+Left and Ctrl+Right, move the caret across the image as one unit. A selection that only partly covers an image line expands to the whole image line. Typing or Enter with no selection while the caret is inside the marker, or at the marker end before the line break, inserts after the image line. A selected image is replaced as a unit. Backspace and Delete remove the whole image line when the caret is at its start, inside it, or immediately after it, or when the image line is selected. Find still searches the marker text; after a find, the editor selects the image line if the match lies on that line. Replace may still change marker text. The on-disk note stores `[[image:FILENAME]]`, or `[[image:FILENAME|WIDTH]]` after the user resizes that image.
+
+A selected image shows eight resize handles: four corners and four edge midpoints. Dragging a handle changes the displayed size and keeps the original aspect ratio. The sidecar original stays unchanged. Resize is display-only. Minimum display width is 16 pixels. Maximum display width is the image's natural pixel width. The shown width is the stored width, or the default fit when no width is stored, then clamped to the current content width. Zoom still scales text only. Image display size does not follow zoom.
+
+A handle drag previews the new size immediately and writes one marker change on mouse-up, so undo restores the previous size in one step. Clicking the image body still selects it. Dragging from the image body still extends the selection.
 
 Sidecar directory:
 
@@ -137,14 +145,16 @@ Intake:
 
 Display:
 
-- Images draw inline, scaled to the current content width
-- The sidecar file is the source of truth after the bytes have been written
+- Images draw inline. With no stored width, they use the current default: natural width, or the content width when the image is wider than the editor
+- After a resize, they draw at the stored width, still clamped to the current content width, with height following the original aspect ratio
+- Decode only to that shown display size. Do not keep a larger decoded buffer
+- The sidecar file is the source of truth for pixels after the bytes have been written. Resize never rewrites those pixels
 
 On-disk rules:
 
 - A saved note is a text file at the user-chosen path
 - Referenced images live only in that note's sidecar folder
-- The note records an image as one plain-text line `[[image:FILENAME]]`
+- The note records an image as one plain-text line `[[image:FILENAME]]`, or `[[image:FILENAME|WIDTH]]` after a resize
 - A coding agent reads the text file and the sidecar files directly
 - Moving a note requires moving its sidecar folder with it
 
@@ -195,7 +205,7 @@ Rules that implementation must keep:
 - Undo records are operations: inserted or deleted UTF-8 slices, caret, and image file identity. Undo does not store decoded pixels.
 - After an image is written to the sidecar or session folder, the document keeps the file name, not the compressed bytes, unless a save or undo still needs those bytes. Pixel size may be read from the sidecar on demand.
 - Decode only to the scaled display size for the current content width.
-- Keep scaled bitmaps only for image lines that intersect the visible client area, plus one screen of margin.
+- Keep scaled bitmaps only for image lines that intersect the visible client area, plus one screen of margin. Cache at most one scaled bitmap per visible path, at that image's current shown width.
 - Hidden tabs drop every scaled bitmap. They keep the text buffer and metadata.
 - Clipboard intake may hold a native bitmap only until PNG or original bytes are written; then release it.
 - A 4K screenshot must not remain as a full-size decoded buffer after the scaled view exists.
@@ -244,7 +254,7 @@ Paths:
 - Font and zoom apply to the whole editor, not to ranges
 - Find and replace search the UTF-8 buffer, including marker lines as text
 - Layout walks visible lines only. Wrap and width measurement cover the visible lines, one screen of margin, and the caret line. Offscreen lines may keep cheap estimates for scrollbar range
-- Print uses page setup margins; text wraps to the printable width; images scale to that width
+- Print uses page setup margins; text wraps to the printable width; images use their stored display width when present, otherwise natural width, then clamp to the printable width and page height as they do now
 - Unsaved close or exit prompts per dirty tab
 - Undo or redo back to the last saved text, encoding, and line endings clears the dirty flag
 - Layout walking the document for wrap and scrollbars was accepted in milestone 7. Windows finish now limits wrap and width measurement to visible lines plus one screen of margin and the caret line
@@ -332,7 +342,7 @@ Rules:
 - If an image payload wins, insert image lines and do not also paste a text fallback from the same clipboard
 - A clipboard bitmap or JPEG is encoded to PNG in the Linux backend before core stores it. Shared code never keeps the full decoded screenshot after that PNG exists
 - `CLIPBOARD` is the copy and paste selection. `PRIMARY` middle-click paste is not required to close milestone 11
-- Copy always puts UTF-8 text on the clipboard. Image marker lines stay `[[image:FILENAME]]`
+- Copy always puts UTF-8 text on the clipboard. Image marker lines stay `[[image:FILENAME]]` or `[[image:FILENAME|WIDTH]]`
 - If the selection is exactly one image line, also put `image/png`
 - If the selection covers several images and the note is saved, also put `text/uri-list` of those sidecar files
 - Drop uses XDND `text/uri-list`. Text files open in tabs. Image files insert into the current note. A mixed drop does both
@@ -378,13 +388,15 @@ The Windows icon is done: `src/win/barenotes.ico`, original peach notepad mark, 
 
 The first Windows x64 portable release is `v1.0.0` on GitHub. The asset is the portable executable. There is no installer.
 
-Image lines stay atomic in the editor: click selects the image, and the marker text is not an ordinary caret target. The current Windows x64 portable release is `v1.0.2`.
+Image lines stay atomic in the editor: click selects the image, and the marker text is not an ordinary caret target. Selected images can be resized from corners and edges. The current Windows x64 portable release is `v1.0.2`.
+
+In-tree Windows tab bar: + opens a new tab. Hovering a tab shows a small x that closes that tab through the existing dirty-tab prompt. This is not in published `v1.0.2` yet.
 
 ## Portable auto-update
 
 Windows portable auto-update is locked. Linux stays deferred.
 
-- The Windows binary carries its own version. The in-tree version for this work is `1.0.2`, newer than published `v1.0.1`. About shows that version.
+- The Windows binary carries its own version. The in-tree version for this work is `1.0.3`, newer than published `v1.0.2`. About shows that version.
 - Help > Check for Updates always checks the latest GitHub release of `h2mCoreAi/BareNotes` and reports the result.
 - After the window is usable, BareNotes checks that same release asynchronously. Launch stays independent of the network.
 - If a newer Windows x64 asset exists, BareNotes prompts. A launch-time decline stores that version in `BareNotes.state\update.txt` and stays quiet until a still-newer release. Help > Check for Updates still offers that declined version.

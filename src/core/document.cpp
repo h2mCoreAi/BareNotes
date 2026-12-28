@@ -1,6 +1,7 @@
 #include "core/document.hpp"
 
 #include "core/encoding.hpp"
+#include "core/image_marker.hpp"
 #include "platform/platform.hpp"
 
 #include <cstring>
@@ -80,19 +81,13 @@ std::string normalize_lf(std::string_view utf8) {
   return out;
 }
 
-bool valid_image_filename(std::string_view filename) {
-  if (filename.empty() || filename == "." || filename == "..") {
-    return false;
-  }
-  if (filename.find("..") != std::string_view::npos) {
-    return false;
-  }
-  for (char c : filename) {
-    if (c == '/' || c == '\\') {
-      return false;
+void add_marker_name(std::vector<std::string>& names, std::string_view filename) {
+  for (const std::string& existing : names) {
+    if (existing == filename) {
+      return;
     }
   }
-  return true;
+  names.emplace_back(filename);
 }
 
 void collect_marker_names(std::string_view text, std::vector<std::string>& names) {
@@ -105,20 +100,15 @@ void collect_marker_names(std::string_view text, std::vector<std::string>& names
       ++end;
     }
     const std::string_view line = text.substr(start, end - start);
-    if (line.size() > kPrefix.size() + kSuffix.size() && line.substr(0, kPrefix.size()) == kPrefix &&
-        line.substr(line.size() - kSuffix.size()) == kSuffix) {
-      const std::string_view filename =
-          line.substr(kPrefix.size(), line.size() - kPrefix.size() - kSuffix.size());
-      if (valid_image_filename(filename)) {
-        bool seen = false;
-        for (const std::string& existing : names) {
-          if (existing == filename) {
-            seen = true;
-            break;
-          }
-        }
-        if (!seen) {
-          names.emplace_back(filename);
+    std::string filename;
+    int display_width = 0;
+    if (parse_image_marker(line, filename, &display_width)) {
+      add_marker_name(names, filename);
+      if (display_width != 0 && line.size() > kPrefix.size() + kSuffix.size()) {
+        const std::string_view inner =
+            line.substr(kPrefix.size(), line.size() - kPrefix.size() - kSuffix.size());
+        if (valid_image_filename(inner) && inner != filename) {
+          add_marker_name(names, inner);
         }
       }
     }

@@ -22,7 +22,7 @@ namespace {
 
 constexpr wchar_t kLatestReleaseUrl[] =
     L"https://api.github.com/repos/h2mCoreAi/BareNotes/releases/latest";
-constexpr wchar_t kUserAgent[] = L"BareNotes/1.0.2";
+constexpr wchar_t kUserAgent[] = L"BareNotes/1.0.3";
 constexpr DWORD kApiTimeoutMs = 15000;
 constexpr DWORD kDownloadTimeoutMs = 60000;
 constexpr std::size_t kMaxJsonBytes = 1024 * 1024;

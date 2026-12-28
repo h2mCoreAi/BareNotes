@@ -23,13 +23,16 @@ set(BN_CORE_SOURCES
   src/core/document.cpp
   src/core/encoding.cpp
   src/core/gap_buffer.cpp
+  src/core/image_marker.cpp
 )
 
 if(WIN32)
   add_executable(BareNotes WIN32
     ${BN_CORE_SOURCES}
     src/win/win_app.cpp
+    src/win/win_tabs.cpp
     src/win/win_image.cpp
+    src/win/win_image_resize.cpp
     src/win/win_main.cpp
     src/win/win_update.cpp
     src/win/barenotes.rc

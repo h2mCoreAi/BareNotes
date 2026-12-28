@@ -1,6 +1,8 @@
 #pragma once
 
 #include "platform/platform.hpp"
+#include "win/win_image_resize.hpp"
+#include "win/win_tabs.hpp"
 #include "win/win_update.hpp"
 
 #include <windows.h>
@@ -116,6 +118,13 @@ class WinPlatform final : public Platform {
       std::size_t& marker_end,
       std::size_t& select_end);
   int image_display_width(std::size_t start, std::size_t end) const;
+  bool image_line_selected(std::size_t start, std::size_t marker_end) const;
+  bool image_client_rect(int logical_line, ImageRect& rect) const;
+  bool hit_selected_image_handle(int x, int y, ImageHandle& handle, int& logical_line, ImageRect& rect);
+  bool begin_image_resize(int x, int y);
+  void update_image_resize(int x, int y);
+  void finish_image_resize(bool commit);
+  void cancel_image_resize();
   std::size_t snap_image_hit(int doc_x, std::size_t start, std::size_t end) const;
   void select_image_unit(std::size_t start, std::size_t select_end);
   bool image_selection_hides_caret();
@@ -169,6 +178,7 @@ class WinPlatform final : public Platform {
   mutable HWND hwnd_ = nullptr;
   HWND tab_ = nullptr;
   HWND status_ = nullptr;
+  TabChrome tab_chrome_;
   HFONT font_ = nullptr;
   HACCEL accel_ = nullptr;
   bool show_status_ = true;
@@ -177,6 +187,14 @@ class WinPlatform final : public Platform {
   std::size_t drag_image_start_ = 0;
   std::size_t drag_image_marker_end_ = 0;
   std::size_t drag_image_select_end_ = 0;
+  bool resizing_image_ = false;
+  int resize_line_ = 0;
+  int resize_start_width_ = 0;
+  int resize_preview_width_ = 0;
+  int resize_natural_w_ = 0;
+  int resize_natural_h_ = 0;
+  ImageHandle resize_handle_ = ImageHandle::None;
+  ImageRect resize_start_rect_{};
   bool caret_created_ = false;
   int scroll_x_ = 0;
   int scroll_y_ = 0;
