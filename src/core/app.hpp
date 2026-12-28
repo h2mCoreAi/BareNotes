@@ -75,6 +75,14 @@ class App {
   int zoom() const { return zoom_; }
   void set_zoom(int percent);
 
+  bool window_placement_valid() const { return window_placement_valid_; }
+  int window_x() const { return window_x_; }
+  int window_y() const { return window_y_; }
+  int window_width() const { return window_width_; }
+  int window_height() const { return window_height_; }
+  bool window_maximized() const { return window_maximized_; }
+  void set_window_placement(int x, int y, int width, int height, bool maximized);
+
   void set_encoding(Encoding encoding);
   void set_line_ending(LineEnding line_ending);
   void insert_time_date();
@@ -118,6 +126,12 @@ class App {
   std::string font_family_ = "Consolas";
   int font_size_ = 11;
   int zoom_ = 100;
+  bool window_placement_valid_ = false;
+  int window_x_ = 0;
+  int window_y_ = 0;
+  int window_width_ = 0;
+  int window_height_ = 0;
+  bool window_maximized_ = false;
   int next_unsaved_id_ = 1;
   std::vector<std::string> recent_files_;
   void remember_recent(std::string_view path);

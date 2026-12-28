@@ -39,11 +39,110 @@ constexpr int kRecentMenuMax = IDM_FILE_RECENT_LAST - IDM_FILE_RECENT_FIRST + 1;
 constexpr LONG kDefaultMarginHmm = 2540;
 constexpr UINT_PTR kSessionTimerId = 1;
 constexpr UINT kSessionIdleMs = 1500;
-constexpr UINT_PTR kMetricsTimerId = 2;
-constexpr UINT kMetricsIdleMs = 15;
-constexpr DWORD kMetricsChunkMs = 8;
 constexpr std::string_view kImagePrefix = "[[image:";
 constexpr std::string_view kImageSuffix = "]]";
+constexpr int kMinTitleGrabPx = 80;
+
+bool show_command_minimizes(int show_command) {
+  return show_command == SW_SHOWMINIMIZED || show_command == SW_MINIMIZE ||
+         show_command == SW_SHOWMINNOACTIVE || show_command == SW_FORCEMINIMIZE;
+}
+
+void workspace_origin(int& origin_x, int& origin_y) {
+  RECT work{};
+  if (SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0)) {
+    origin_x = work.left;
+    origin_y = work.top;
+    return;
+  }
+  origin_x = 0;
+  origin_y = 0;
+}
+
+void workspace_rect_to_screen(RECT& rect) {
+  int origin_x = 0;
+  int origin_y = 0;
+  workspace_origin(origin_x, origin_y);
+  OffsetRect(&rect, origin_x, origin_y);
+}
+
+void screen_rect_to_workspace(RECT& rect) {
+  int origin_x = 0;
+  int origin_y = 0;
+  workspace_origin(origin_x, origin_y);
+  OffsetRect(&rect, -origin_x, -origin_y);
+}
+
+void virtual_screen_rect(RECT& out) {
+  out.left = GetSystemMetrics(SM_XVIRTUALSCREEN);
+  out.top = GetSystemMetrics(SM_YVIRTUALSCREEN);
+  out.right = out.left + GetSystemMetrics(SM_CXVIRTUALSCREEN);
+  out.bottom = out.top + GetSystemMetrics(SM_CYVIRTUALSCREEN);
+}
+
+void clamp_saved_placement(int& x, int& y, int& width, int& height) {
+  const int min_w = GetSystemMetrics(SM_CXMINTRACK);
+  const int min_h = GetSystemMetrics(SM_CYMINTRACK);
+  if (min_w > 0 && width < min_w) {
+    width = min_w;
+  }
+  if (min_h > 0 && height < min_h) {
+    height = min_h;
+  }
+  if (width < 1) {
+    width = 800;
+  }
+  if (height < 1) {
+    height = 600;
+  }
+
+  RECT rect{x, y, x + width, y + height};
+  RECT area{};
+  MONITORINFO info{};
+  info.cbSize = sizeof(info);
+  const HMONITOR monitor = MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST);
+  if (monitor && GetMonitorInfoW(monitor, &info)) {
+    area = info.rcWork;
+  } else {
+    virtual_screen_rect(area);
+  }
+
+  int caption = GetSystemMetrics(SM_CYCAPTION);
+  if (caption < 1) {
+    caption = 20;
+  }
+  int grab = kMinTitleGrabPx;
+  const int min_track_w = min_w > 0 ? min_w : grab;
+  if (grab > min_track_w) {
+    grab = min_track_w;
+  }
+
+  if (rect.top + caption <= area.top) {
+    const int dy = area.top - rect.top;
+    rect.top += dy;
+    rect.bottom += dy;
+  }
+  if (rect.top >= area.bottom) {
+    const int dy = rect.top - (area.bottom - caption);
+    rect.top -= dy;
+    rect.bottom -= dy;
+  }
+  if (rect.right <= area.left + grab) {
+    const int dx = (area.left + grab) - rect.right;
+    rect.left += dx;
+    rect.right += dx;
+  }
+  if (rect.left >= area.right - grab) {
+    const int dx = rect.left - (area.right - grab);
+    rect.left -= dx;
+    rect.right -= dx;
+  }
+
+  x = rect.left;
+  y = rect.top;
+  width = rect.right - rect.left;
+  height = rect.bottom - rect.top;
+}
 
 std::wstring utf8_to_wide(std::string_view utf8, bool strict) {
   if (utf8.empty()) {
@@ -1236,15 +1335,28 @@ int WinPlatform::run(App& app) {
   accel_ = LoadAcceleratorsW(instance_, MAKEINTRESOURCEW(IDR_MAINACCEL));
   find_msg_ = RegisterWindowMessageW(FINDMSGSTRINGW);
 
+  int create_x = CW_USEDEFAULT;
+  int create_y = CW_USEDEFAULT;
+  int create_w = 800;
+  int create_h = 600;
+  const bool restore_placement = app_->window_placement_valid();
+  if (restore_placement) {
+    create_x = app_->window_x();
+    create_y = app_->window_y();
+    create_w = app_->window_width();
+    create_h = app_->window_height();
+    clamp_saved_placement(create_x, create_y, create_w, create_h);
+  }
+
   HWND hwnd = CreateWindowExW(
       0,
       kClassName,
       kTitle,
       WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN | WS_VSCROLL | WS_HSCROLL,
-      CW_USEDEFAULT,
-      CW_USEDEFAULT,
-      800,
-      600,
+      create_x,
+      create_y,
+      create_w,
+      create_h,
       nullptr,
       nullptr,
       instance_,
@@ -1253,7 +1365,18 @@ int WinPlatform::run(App& app) {
     return 1;
   }
 
-  ShowWindow(hwnd, show_command_);
+  if (restore_placement) {
+    last_non_minimized_maximized_ = app_->window_maximized();
+    apply_saved_window_placement(
+        create_x, create_y, create_w, create_h, app_->window_maximized());
+  }
+
+  int show = show_command_;
+  if (restore_placement && app_->window_maximized() && !show_command_minimizes(show_command_)) {
+    show = SW_SHOWMAXIMIZED;
+  }
+  ShowWindow(hwnd, show);
+  window_shown_ = true;
   UpdateWindow(hwnd);
   SetFocus(hwnd);
   restore_visible_session();
@@ -1440,8 +1563,7 @@ void WinPlatform::logical_line_bounds(int logical_line, std::size_t& start, std:
   }
 }
 
-int WinPlatform::logical_line_at(std::size_t pos) {
-  ensure_layout();
+int WinPlatform::layout_logical_line_at(std::size_t pos) const {
   if (line_starts_.empty()) {
     return 1;
   }
@@ -1456,6 +1578,11 @@ int WinPlatform::logical_line_at(std::size_t pos) {
     }
   }
   return lo + 1;
+}
+
+int WinPlatform::logical_line_at(std::size_t pos) {
+  ensure_layout();
+  return layout_logical_line_at(pos);
 }
 
 bool WinPlatform::logical_line_is_image(int logical_line) {
@@ -1510,10 +1637,92 @@ void WinPlatform::schedule_session_flush() {
   }
 }
 
-void WinPlatform::schedule_metrics_pass() {
-  if (hwnd_ && !layout_metrics_complete_) {
-    SetTimer(hwnd_, kMetricsTimerId, kMetricsIdleMs, nullptr);
+void WinPlatform::apply_saved_window_placement(
+    int x, int y, int width, int height, bool maximized) {
+  if (!hwnd_) {
+    return;
   }
+  RECT normal{x, y, x + width, y + height};
+  screen_rect_to_workspace(normal);
+  WINDOWPLACEMENT placement{};
+  placement.length = sizeof(placement);
+  placement.rcNormalPosition = normal;
+  if (show_command_minimizes(show_command_)) {
+    placement.showCmd = SW_SHOWMINIMIZED;
+    if (maximized) {
+      placement.flags |= WPF_RESTORETOMAXIMIZED;
+    }
+  } else if (maximized) {
+    placement.showCmd = SW_SHOWMAXIMIZED;
+  } else {
+    placement.showCmd = SW_SHOWNORMAL;
+  }
+  SetWindowPlacement(hwnd_, &placement);
+}
+
+void WinPlatform::remember_window_placement() {
+  if (!hwnd_ || !app_) {
+    return;
+  }
+  WINDOWPLACEMENT placement{};
+  placement.length = sizeof(placement);
+  if (!GetWindowPlacement(hwnd_, &placement)) {
+    return;
+  }
+  RECT normal = placement.rcNormalPosition;
+  workspace_rect_to_screen(normal);
+  const int width = normal.right - normal.left;
+  const int height = normal.bottom - normal.top;
+  if (width < 1 || height < 1) {
+    return;
+  }
+  const bool iconic =
+      placement.showCmd == SW_SHOWMINIMIZED || IsIconic(hwnd_) != FALSE;
+  bool maximized = last_non_minimized_maximized_;
+  if (!iconic) {
+    maximized = placement.showCmd == SW_SHOWMAXIMIZED || IsZoomed(hwnd_) != FALSE;
+    last_non_minimized_maximized_ = maximized;
+  }
+  app_->set_window_placement(normal.left, normal.top, width, height, maximized);
+  schedule_session_flush();
+}
+
+int WinPlatform::measure_layout_line(
+    HDC hdc,
+    std::size_t start,
+    std::size_t end,
+    bool wrap,
+    int wrap_w,
+    int tab_px,
+    int lh,
+    int* width_out) {
+  const TextView text = view_of(app_->active_document().text());
+  const bool image = range_is_image(start, end, nullptr);
+  int height = image ? range_line_height(start, end, lh) : lh;
+  if (wrap && !image) {
+    height = 0;
+    std::size_t vis = start;
+    for (;;) {
+      const std::size_t vis_end = wrap_line_end(hdc, text, vis, end, wrap_w, tab_px);
+      height += lh;
+      if (vis_end >= end) {
+        break;
+      }
+      vis = vis_end;
+    }
+    if (height < lh) {
+      height = lh;
+    }
+  } else if (!wrap) {
+    int width = measure_range(hdc, text, start, end, tab_px);
+    if (image && wrap_w > width) {
+      width = wrap_w;
+    }
+    if (width_out) {
+      *width_out = width;
+    }
+  }
+  return height;
 }
 
 void WinPlatform::ensure_layout() {
@@ -1526,8 +1735,6 @@ void WinPlatform::ensure_layout() {
     content_w_ = 0;
     max_line_width_ = 0;
     layout_valid_ = false;
-    layout_metrics_complete_ = false;
-    layout_metrics_cursor_ = 0;
     return;
   }
 
@@ -1549,9 +1756,7 @@ void WinPlatform::ensure_layout() {
       SelectObject(hdc, old);
     }
     ReleaseDC(hwnd_, hdc);
-    if (!layout_metrics_complete_) {
-      refine_visible_metrics();
-    }
+    refine_visible_metrics();
     return;
   }
 
@@ -1574,30 +1779,12 @@ void WinPlatform::ensure_layout() {
     }
   }
 
-  const int tab_px = tab_width_px(hdc);
   const int space_px = space_width(hdc);
   const int count = static_cast<int>(line_starts_.size());
-  const int caret_line = [&]() {
-    const std::size_t caret = doc.caret();
-    int found = 1;
-    for (int line = 1; line <= count; ++line) {
-      if (line_starts_[static_cast<std::size_t>(line - 1)] <= caret) {
-        found = line;
-      } else {
-        break;
-      }
-    }
-    return found;
-  }();
-  const RECT editor = editor_rect();
-  const int page = editor.bottom - editor.top;
-  const int vis_top = scroll_y_ > page ? scroll_y_ - page : 0;
-  const int vis_bot = scroll_y_ + page + page;
+  const int caret_line = layout_logical_line_at(doc.caret());
   line_heights_.reserve(static_cast<std::size_t>(count));
   line_metrics_ok_.reserve(static_cast<std::size_t>(count));
-  int y = 0;
   int max_width = reuse_ok ? max_line_width_ : 0;
-  bool complete = true;
   for (int line = 1; line <= count; ++line) {
     const std::size_t start = line_starts_[static_cast<std::size_t>(line - 1)];
     const std::size_t end =
@@ -1618,35 +1805,7 @@ void WinPlatform::ensure_layout() {
         measured = 1;
       }
     }
-    const bool visible = (y + (height > 0 ? height : lh) > vis_top) && (y < vis_bot);
-    if (!measured && (visible || line == caret_line)) {
-      const bool image = range_is_image(start, end, nullptr);
-      height = image ? range_line_height(start, end, lh) : lh;
-      if (wrap && !image) {
-        height = 0;
-        std::size_t vis = start;
-        for (;;) {
-          const std::size_t vis_end = wrap_line_end(hdc, text, vis, end, wrap_w, tab_px);
-          height += lh;
-          if (vis_end >= end) {
-            break;
-          }
-          vis = vis_end;
-        }
-        if (height < lh) {
-          height = lh;
-        }
-      } else if (!wrap) {
-        int width = measure_range(hdc, text, start, end, tab_px);
-        if (image && wrap_w > width) {
-          width = wrap_w;
-        }
-        if (width > max_width) {
-          max_width = width;
-        }
-      }
-      measured = 1;
-    } else if (!measured) {
+    if (!measured) {
       height = wrap ? estimate_wrap_height(bytes, wrap_w, space_px, lh) : lh;
       if (!wrap) {
         const int width = estimate_text_width(bytes, space_px);
@@ -1654,11 +1813,9 @@ void WinPlatform::ensure_layout() {
           max_width = width;
         }
       }
-      complete = false;
     }
     line_heights_.push_back(height);
     line_metrics_ok_.push_back(measured);
-    y += height;
   }
 
   max_line_width_ = max_width;
@@ -1668,23 +1825,17 @@ void WinPlatform::ensure_layout() {
   layout_wrap_width_ = wrap_w;
   layout_line_height_ = lh;
   layout_valid_ = true;
-  layout_metrics_complete_ = complete;
-  layout_metrics_cursor_ = 0;
   rebuild_layout_ys();
-  if (!complete) {
-    schedule_metrics_pass();
-  } else if (hwnd_) {
-    KillTimer(hwnd_, kMetricsTimerId);
-  }
 
   if (old) {
     SelectObject(hdc, old);
   }
   ReleaseDC(hwnd_, hdc);
+  refine_visible_metrics();
 }
 
 void WinPlatform::refine_visible_metrics() {
-  if (!hwnd_ || !app_ || app_->tab_count() <= 0 || layout_metrics_complete_ || !layout_valid_) {
+  if (!hwnd_ || !app_ || app_->tab_count() <= 0 || !layout_valid_) {
     return;
   }
   HDC hdc = GetDC(hwnd_);
@@ -1698,162 +1849,48 @@ void WinPlatform::refine_visible_metrics() {
   const bool wrap = layout_wrap_;
   const TextView text = view_of(app_->active_document().text());
   const int count = static_cast<int>(line_starts_.size());
+  const int caret_line = layout_logical_line_at(app_->active_document().caret());
   const RECT editor = editor_rect();
   const int page = editor.bottom - editor.top;
   const int vis_top = scroll_y_ > page ? scroll_y_ - page : 0;
   const int vis_bot = scroll_y_ + page + page;
-  bool changed = false;
-  for (int line = 1; line <= count; ++line) {
-    const int index = line - 1;
-    if (index >= static_cast<int>(line_metrics_ok_.size()) ||
-        line_metrics_ok_[static_cast<std::size_t>(index)]) {
-      continue;
-    }
-    const int y = index < static_cast<int>(line_ys_.size()) ? line_ys_[static_cast<std::size_t>(index)]
-                                                            : 0;
-    const int height =
-        index < static_cast<int>(line_heights_.size()) ? line_heights_[static_cast<std::size_t>(index)]
-                                                       : lh;
-    if (y + height <= vis_top || y >= vis_bot) {
-      continue;
-    }
-    const std::size_t start = line_starts_[static_cast<std::size_t>(index)];
-    const std::size_t end =
-        line < count ? line_starts_[static_cast<std::size_t>(line)] - 1 : text.size();
-    const bool image = range_is_image(start, end, nullptr);
-    int measured_h = image ? range_line_height(start, end, lh) : lh;
-    if (wrap && !image) {
-      measured_h = 0;
-      std::size_t vis = start;
-      for (;;) {
-        const std::size_t vis_end = wrap_line_end(hdc, text, vis, end, wrap_w, tab_px);
-        measured_h += lh;
-        if (vis_end >= end) {
-          break;
-        }
-        vis = vis_end;
+  for (int pass = 0; pass < 8; ++pass) {
+    bool changed = false;
+    for (int line = 1; line <= count; ++line) {
+      const int index = line - 1;
+      if (index >= static_cast<int>(line_metrics_ok_.size()) ||
+          line_metrics_ok_[static_cast<std::size_t>(index)]) {
+        continue;
       }
-      if (measured_h < lh) {
-        measured_h = lh;
+      const int y =
+          index < static_cast<int>(line_ys_.size()) ? line_ys_[static_cast<std::size_t>(index)] : 0;
+      const int height = index < static_cast<int>(line_heights_.size())
+                             ? line_heights_[static_cast<std::size_t>(index)]
+                             : lh;
+      const bool visible = y + height > vis_top && y < vis_bot;
+      if (!visible && line != caret_line) {
+        continue;
       }
-    } else if (!wrap) {
-      int width = measure_range(hdc, text, start, end, tab_px);
-      if (image && wrap_w > width) {
-        width = wrap_w;
-      }
-      if (width > max_line_width_) {
+      const std::size_t start = line_starts_[static_cast<std::size_t>(index)];
+      const std::size_t end =
+          line < count ? line_starts_[static_cast<std::size_t>(line)] - 1 : text.size();
+      int width = 0;
+      const int measured_h =
+          measure_layout_line(hdc, start, end, wrap, wrap_w, tab_px, lh, wrap ? nullptr : &width);
+      if (!wrap && width > max_line_width_) {
         max_line_width_ = width;
+        changed = true;
       }
-    }
-    if (measured_h != height) {
-      changed = true;
-    }
-    line_heights_[static_cast<std::size_t>(index)] = measured_h;
-    line_metrics_ok_[static_cast<std::size_t>(index)] = 1;
-    changed = true;
-  }
-  if (changed) {
-    rebuild_layout_ys();
-  }
-  if (old) {
-    SelectObject(hdc, old);
-  }
-  ReleaseDC(hwnd_, hdc);
-}
-
-void WinPlatform::complete_metrics_chunk() {
-  if (!hwnd_ || !app_ || app_->tab_count() <= 0) {
-    return;
-  }
-  ensure_layout();
-  if (layout_metrics_complete_ || !layout_valid_) {
-    if (hwnd_) {
-      KillTimer(hwnd_, kMetricsTimerId);
-    }
-    return;
-  }
-
-  HDC hdc = GetDC(hwnd_);
-  HFONT old = nullptr;
-  if (font_) {
-    old = static_cast<HFONT>(SelectObject(hdc, font_));
-  }
-  const int lh = layout_line_height_ > 0 ? layout_line_height_ : line_height(hdc);
-  const int tab_px = tab_width_px(hdc);
-  const int wrap_w = layout_wrap_width_;
-  const bool wrap = layout_wrap_;
-  const TextView text = view_of(app_->active_document().text());
-  const int count = static_cast<int>(line_starts_.size());
-  const DWORD started = GetTickCount();
-  bool changed = false;
-  int line = layout_metrics_cursor_ > 0 ? layout_metrics_cursor_ : 1;
-  for (; line <= count; ++line) {
-    const int index = line - 1;
-    if (index < static_cast<int>(line_metrics_ok_.size()) &&
-        line_metrics_ok_[static_cast<std::size_t>(index)]) {
-      continue;
-    }
-    const std::size_t start = line_starts_[static_cast<std::size_t>(index)];
-    const std::size_t end =
-        line < count ? line_starts_[static_cast<std::size_t>(line)] - 1 : text.size();
-    const bool image = range_is_image(start, end, nullptr);
-    int measured_h = image ? range_line_height(start, end, lh) : lh;
-    if (wrap && !image) {
-      measured_h = 0;
-      std::size_t vis = start;
-      for (;;) {
-        const std::size_t vis_end = wrap_line_end(hdc, text, vis, end, wrap_w, tab_px);
-        measured_h += lh;
-        if (vis_end >= end) {
-          break;
-        }
-        vis = vis_end;
+      if (measured_h != height) {
+        changed = true;
       }
-      if (measured_h < lh) {
-        measured_h = lh;
-      }
-    } else if (!wrap) {
-      int width = measure_range(hdc, text, start, end, tab_px);
-      if (image && wrap_w > width) {
-        width = wrap_w;
-      }
-      if (width > max_line_width_) {
-        max_line_width_ = width;
-      }
-    }
-    if (index < static_cast<int>(line_heights_.size()) &&
-        line_heights_[static_cast<std::size_t>(index)] != measured_h) {
-      changed = true;
-    }
-    if (index < static_cast<int>(line_heights_.size())) {
       line_heights_[static_cast<std::size_t>(index)] = measured_h;
-    }
-    if (index < static_cast<int>(line_metrics_ok_.size())) {
       line_metrics_ok_[static_cast<std::size_t>(index)] = 1;
     }
-    if (GetTickCount() - started >= kMetricsChunkMs) {
-      ++line;
+    if (!changed) {
       break;
     }
-  }
-  layout_metrics_cursor_ = line;
-  bool complete = true;
-  for (char ok : line_metrics_ok_) {
-    if (!ok) {
-      complete = false;
-      break;
-    }
-  }
-  layout_metrics_complete_ = complete;
-  if (changed || complete) {
     rebuild_layout_ys();
-    update_scrollbars();
-    invalidate_editor();
-  }
-  if (complete && hwnd_) {
-    KillTimer(hwnd_, kMetricsTimerId);
-  } else {
-    schedule_metrics_pass();
   }
   if (old) {
     SelectObject(hdc, old);
@@ -2181,6 +2218,30 @@ void WinPlatform::scroll_caret_into_view() {
     }
   }
   update_scrollbars();
+  if (!caret_point(app_->active_document().caret(), x, y)) {
+    return;
+  }
+  bool moved = false;
+  if (y < editor.top) {
+    scroll_y_ -= editor.top - y;
+    moved = true;
+  } else if (y + lh > editor.bottom) {
+    scroll_y_ += y + lh - editor.bottom;
+    moved = true;
+  }
+  if (!app_->wrap()) {
+    const int pad = MulDiv(kPadX96, dpi(), 96);
+    if (x < editor.left + pad) {
+      scroll_x_ -= editor.left + pad - x;
+      moved = true;
+    } else if (x > editor.right - pad) {
+      scroll_x_ += x - (editor.right - pad);
+      moved = true;
+    }
+  }
+  if (moved) {
+    update_scrollbars();
+  }
 }
 
 void WinPlatform::move_caret_key(WPARAM key, bool shift, bool ctrl) {
@@ -2218,11 +2279,21 @@ void WinPlatform::move_caret_key(WPARAM key, bool shift, bool ctrl) {
   const bool wrap = app_->wrap();
   const int max_width = wrap_width();
 
+  ensure_layout();
   auto visual_line_bounds = [&](std::size_t pos, std::size_t& start, std::size_t& end) {
     start = 0;
     end = 0;
     bool found = false;
     const int text_lh = line_height(hdc);
+    const int logical = layout_logical_line_at(pos);
+    std::size_t start_offset = 0;
+    int start_y = 0;
+    if (logical >= 1 && logical <= static_cast<int>(line_starts_.size())) {
+      start_offset = line_starts_[static_cast<std::size_t>(logical - 1)];
+      if (logical - 1 < static_cast<int>(line_ys_.size())) {
+        start_y = line_ys_[static_cast<std::size_t>(logical - 1)];
+      }
+    }
     walk_visual_lines(
         hdc,
         text,
@@ -2230,8 +2301,12 @@ void WinPlatform::move_caret_key(WPARAM key, bool shift, bool ctrl) {
         max_width,
         tab_px,
         text_lh,
-        [&](int, std::size_t start, std::size_t end) { return range_is_image(start, end, nullptr); },
-        [&](int, std::size_t start, std::size_t end) { return range_line_height(start, end, text_lh); },
+        [&](int, std::size_t line_start, std::size_t line_end) {
+          return range_is_image(line_start, line_end, nullptr);
+        },
+        [&](int, std::size_t line_start, std::size_t line_end) {
+          return range_line_height(line_start, line_end, text_lh);
+        },
         [&](const VisualLine& line) {
           const bool at_hard_end =
               pos == line.end &&
@@ -2242,8 +2317,11 @@ void WinPlatform::move_caret_key(WPARAM key, bool shift, bool ctrl) {
             found = true;
             return false;
           }
-          return true;
-        });
+          return line.logical_line <= logical;
+        },
+        start_offset,
+        start_y,
+        logical);
     if (!found) {
       start = logical_line_start(text, pos);
       end = logical_line_end(text, pos);
@@ -2324,31 +2402,59 @@ void WinPlatform::move_caret_key(WPARAM key, bool shift, bool ctrl) {
       if (preferred_x_ < 0) {
         preferred_x_ = caret_x + scroll_x_;
       }
-      int line_index = 0;
-      int current = 0;
-      int total = 0;
       const int text_lh = line_height(hdc);
-      walk_visual_lines(
-          hdc,
-          text,
-          wrap,
-          max_width,
-          tab_px,
-          text_lh,
-          [&](int, std::size_t start, std::size_t end) { return range_is_image(start, end, nullptr); },
-          [&](int, std::size_t start, std::size_t end) { return range_line_height(start, end, text_lh); },
-          [&](const VisualLine& line) {
+      const int count = static_cast<int>(line_starts_.size());
+      auto line_bounds_at = [&](int index, std::size_t& start, std::size_t& end) {
+        start = 0;
+        end = text.size();
+        if (index < 0 || index >= count) {
+          return;
+        }
+        start = line_starts_[static_cast<std::size_t>(index)];
+        end = index + 1 < count ? line_starts_[static_cast<std::size_t>(index + 1)] - 1 : text.size();
+      };
+      auto visual_rows_for = [&](int index) {
+        std::size_t start = 0;
+        std::size_t end = 0;
+        line_bounds_at(index, start, end);
+        if (range_is_image(start, end, nullptr) || !wrap) {
+          return 1;
+        }
+        const int height =
+            index < static_cast<int>(line_heights_.size()) ? line_heights_[static_cast<std::size_t>(index)]
+                                                           : text_lh;
+        int rows = text_lh > 0 ? height / text_lh : 1;
+        return rows > 0 ? rows : 1;
+      };
+      int current = 0;
+      const int caret_logical = layout_logical_line_at(caret);
+      for (int i = 0; i < caret_logical - 1; ++i) {
+        current += visual_rows_for(i);
+      }
+      {
+        std::size_t start = 0;
+        std::size_t end = 0;
+        line_bounds_at(caret_logical - 1, start, end);
+        if (!range_is_image(start, end, nullptr) && wrap) {
+          std::size_t vis = start;
+          for (;;) {
+            const std::size_t vis_end = wrap_line_end(hdc, text, vis, end, max_width, tab_px);
             const bool at_hard_end =
-                caret == line.end &&
-                (line.end == text.size() || (line.end < text.size() && text.at(line.end) == '\n') ||
-                 !wrap);
-            if ((caret >= line.start && caret < line.end) || at_hard_end) {
-              current = line_index;
+                caret == vis_end &&
+                (vis_end == text.size() || (vis_end < text.size() && text.at(vis_end) == '\n') ||
+                 vis_end >= end);
+            if ((caret >= vis && caret < vis_end) || at_hard_end || vis_end >= end) {
+              break;
             }
-            ++line_index;
-            ++total;
-            return true;
-          });
+            ++current;
+            vis = vis_end;
+          }
+        }
+      }
+      int total = 0;
+      for (int i = 0; i < count; ++i) {
+        total += visual_rows_for(i);
+      }
       int dest = current;
       const RECT editor = editor_rect();
       const int lh = text_lh;
@@ -2366,29 +2472,36 @@ void WinPlatform::move_caret_key(WPARAM key, bool shift, bool ctrl) {
         dest = 0;
       }
       if (dest >= total) {
-        dest = total - 1;
+        dest = total > 0 ? total - 1 : 0;
       }
-      int index = 0;
-      walk_visual_lines(
-          hdc,
-          text,
-          wrap,
-          max_width,
-          tab_px,
-          text_lh,
-          [&](int, std::size_t start, std::size_t end) { return range_is_image(start, end, nullptr); },
-          [&](int, std::size_t start, std::size_t end) { return range_line_height(start, end, text_lh); },
-          [&](const VisualLine& line) {
-            if (index == dest) {
-              const RECT ed = editor_rect();
-              const int pad_x = MulDiv(kPadX96, dpi(), 96);
-              const int target = preferred_x_ - ed.left - pad_x;
-              caret = offset_at_x(hdc, text, line.start, line.end, target, tab_px);
-              return false;
+      int remain = dest;
+      for (int i = 0; i < count; ++i) {
+        const int rows = visual_rows_for(i);
+        if (remain >= rows) {
+          remain -= rows;
+          continue;
+        }
+        std::size_t start = 0;
+        std::size_t end = 0;
+        line_bounds_at(i, start, end);
+        std::size_t vis_start = start;
+        std::size_t vis_end = end;
+        if (!range_is_image(start, end, nullptr) && wrap) {
+          vis_start = start;
+          for (int row = 0;; ++row) {
+            vis_end = wrap_line_end(hdc, text, vis_start, end, max_width, tab_px);
+            if (row == remain || vis_end >= end) {
+              break;
             }
-            ++index;
-            return true;
-          });
+            vis_start = vis_end;
+          }
+        }
+        const RECT ed = editor_rect();
+        const int pad_x = MulDiv(kPadX96, dpi(), 96);
+        const int target = preferred_x_ - ed.left - pad_x;
+        caret = offset_at_x(hdc, text, vis_start, vis_end, target, tab_px);
+        break;
+      }
       break;
     }
     default:
@@ -2618,6 +2731,22 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
       update_scrollbars();
       update_system_caret();
       invalidate_editor();
+      if (window_shown_ && !in_size_move_ &&
+          (wparam == SIZE_MAXIMIZED || wparam == SIZE_RESTORED)) {
+        remember_window_placement();
+      }
+      return 0;
+    case WM_MOVE:
+      if (window_shown_ && !in_size_move_) {
+        remember_window_placement();
+      }
+      return 0;
+    case WM_ENTERSIZEMOVE:
+      in_size_move_ = true;
+      return 0;
+    case WM_EXITSIZEMOVE:
+      in_size_move_ = false;
+      remember_window_placement();
       return 0;
     case WM_DROPFILES:
       handle_drop_files(reinterpret_cast<HDROP>(wparam));
@@ -2638,6 +2767,7 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
       layout_reuse_heights_ = false;
       invalidate_layout();
       InvalidateRect(hwnd, nullptr, TRUE);
+      remember_window_placement();
       return 0;
     }
     case WM_SETFOCUS:
@@ -3011,22 +3141,23 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
     case WM_TIMER:
       if (wparam == kSessionTimerId) {
         flush_session();
-      } else if (wparam == kMetricsTimerId) {
-        complete_metrics_chunk();
       }
       return 0;
     case WM_CLOSE:
       if (app_ && !app_->request_exit()) {
         return 0;
       }
+      remember_window_placement();
       flush_session();
       DestroyWindow(hwnd);
       return 0;
     case WM_QUERYENDSESSION:
+      remember_window_placement();
       flush_session();
       return TRUE;
     case WM_ENDSESSION:
       if (wparam) {
+        remember_window_placement();
         flush_session();
       }
       return 0;
@@ -3044,7 +3175,6 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
     }
     case WM_DESTROY:
       KillTimer(hwnd, kSessionTimerId);
-      KillTimer(hwnd, kMetricsTimerId);
       destroy_system_caret();
       hwnd_ = nullptr;
       tab_ = nullptr;

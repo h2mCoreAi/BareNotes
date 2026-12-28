@@ -2,7 +2,7 @@
 
 ## Status
 
-Milestone 10 is done. Linux is deferred. Windows finish is in progress. The peach Windows icon is in the Release build. Window placement restore is next.
+Milestone 10 is done. Linux is deferred. Windows finish is done.
 
 ## Done
 
@@ -25,10 +25,16 @@ Milestone 10 is done. Linux is deferred. Windows finish is in progress. The peac
 - Windows icon: original peach notepad mark, Crayola Peach `#FFCBA4`, files `src/win/barenotes.ico` and `src/win/barenotes-icon.png`. Not a Microsoft Notepad icon. Release rebuilt. User declined launching the app to inspect it
 - Tests stay in the background: no foreground GUI, focus stealing, SendKeys, or clipboard use unless the user allows it
 - Linux stub, portable CMake, Windows icon, and these docs are ready to commit with the Windows finish handoff
+- Window placement restore: `settings.txt` stores `x`, `y`, `width`, `height`, and `maximized`. The Windows backend restores that rect, clamps an off-screen title bar, and writes placement on idle, close, and shutdown. Release rebuilt. Live window restore was not launched.
+- Visible-line layout: wrap and width measurement cover visible lines, one screen of margin, and the caret line. Offscreen lines keep cheap estimates. The idle full-document metrics pass is gone. Release rebuilt. Live wrap and scrollbar behavior was not launched.
+- Cold launch until an empty document accepts typing, private desktop, 5 samples:
+  - BareNotes median: 34.411 ms (59.850, 39.491, 32.950, 34.411, 33.248)
+  - Notepad median: 144.728 ms (156.150, 124.805, 144.728, 145.908, 124.940)
+  - BareNotes accepted `x` and marked the empty Untitled document dirty. Notepad `RichEditD2DPT` text became `x`. The user's existing Notepad was left alone.
 
 ## Next step
 
-Restore window placement from `BareNotes.state` settings. Then limit layout to visible lines. Then repeat the cold-launch check until an empty document accepts typing.
+Linux stays deferred. Do not resume WSL, Virtual Machine Platform repair, or the Linux window unless the user asks.
 
 Windows build: `powershell -File tools\build-windows.ps1 -Config Release`
 
@@ -46,5 +52,5 @@ None for Windows. Linux compile still needs Ubuntu WSL later. Virtual Machine Pl
 4. Confirm `clang-cl`, `cmake`, and `ninja` are on PATH
 5. Do not steal focus. Use the desktop clipboard only when the user allows it
 6. Linux is deferred. Do not resume WSL or the Linux window unless asked
-7. Restore window placement, then the other Windows finish items in `PLAN.md`
+7. Linux is deferred. Wait for the user before any Linux or WSL work
 8. Update these docs in the same turn as each locked decision or milestone change

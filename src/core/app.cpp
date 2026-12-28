@@ -1270,6 +1270,23 @@ void App::set_zoom(int percent) {
   save_settings();
 }
 
+void App::set_window_placement(int x, int y, int width, int height, bool maximized) {
+  if (width < 1 || height < 1) {
+    return;
+  }
+  if (window_placement_valid_ && window_x_ == x && window_y_ == y && window_width_ == width &&
+      window_height_ == height && window_maximized_ == maximized) {
+    return;
+  }
+  window_x_ = x;
+  window_y_ = y;
+  window_width_ = width;
+  window_height_ = height;
+  window_maximized_ = maximized;
+  window_placement_valid_ = true;
+  settings_dirty_ = true;
+}
+
 void App::set_encoding(Encoding encoding) {
   Document& document = active_document();
   if (document.encoding() == encoding) {
@@ -1974,6 +1991,21 @@ void App::load_settings() {
     return;
   }
   recent_files_.clear();
+  window_placement_valid_ = false;
+  window_x_ = 0;
+  window_y_ = 0;
+  window_width_ = 0;
+  window_height_ = 0;
+  window_maximized_ = false;
+  bool saw_x = false;
+  bool saw_y = false;
+  bool saw_width = false;
+  bool saw_height = false;
+  int loaded_x = 0;
+  int loaded_y = 0;
+  int loaded_width = 0;
+  int loaded_height = 0;
+  bool loaded_maximized = false;
   bool in_recent = false;
   while (next_line(data, pos, line)) {
     if (line == "recent") {
@@ -2010,7 +2042,41 @@ void App::load_settings() {
         }
         zoom_ = zoom;
       }
+    } else if (key == "x") {
+      int parsed = 0;
+      if (parse_int(value, parsed)) {
+        loaded_x = parsed;
+        saw_x = true;
+      }
+    } else if (key == "y") {
+      int parsed = 0;
+      if (parse_int(value, parsed)) {
+        loaded_y = parsed;
+        saw_y = true;
+      }
+    } else if (key == "width") {
+      int parsed = 0;
+      if (parse_int(value, parsed)) {
+        loaded_width = parsed;
+        saw_width = true;
+      }
+    } else if (key == "height") {
+      int parsed = 0;
+      if (parse_int(value, parsed)) {
+        loaded_height = parsed;
+        saw_height = true;
+      }
+    } else if (key == "maximized") {
+      loaded_maximized = value == "1";
     }
+  }
+  if (saw_x && saw_y && saw_width && saw_height && loaded_width > 0 && loaded_height > 0) {
+    window_x_ = loaded_x;
+    window_y_ = loaded_y;
+    window_width_ = loaded_width;
+    window_height_ = loaded_height;
+    window_maximized_ = loaded_maximized;
+    window_placement_valid_ = true;
   }
 }
 
@@ -2031,6 +2097,18 @@ bool App::save_settings() {
   append_bytes(out, std::to_string(font_size_));
   append_bytes(out, "\nzoom=");
   append_bytes(out, std::to_string(zoom_));
+  if (window_placement_valid_) {
+    append_bytes(out, "\nx=");
+    append_bytes(out, std::to_string(window_x_));
+    append_bytes(out, "\ny=");
+    append_bytes(out, std::to_string(window_y_));
+    append_bytes(out, "\nwidth=");
+    append_bytes(out, std::to_string(window_width_));
+    append_bytes(out, "\nheight=");
+    append_bytes(out, std::to_string(window_height_));
+    append_bytes(out, "\nmaximized=");
+    append_bytes(out, window_maximized_ ? "1" : "0");
+  }
   append_bytes(out, "\nrecent\n");
   for (const std::string& path : recent_files_) {
     append_bytes(out, path);

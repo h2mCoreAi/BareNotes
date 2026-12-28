@@ -200,7 +200,7 @@ Rules that implementation must keep:
 - Session restore stores paths and unsaved text, not decoded images.
 - Exit still prompts per dirty tab. Save writes the file. Discard reverts that tab only. Cancel aborts exit.
 - After a completed exit, the session keeps any remaining unsaved text. Session is also written during editing so a crash can restore unsaved text.
-- Window placement restore is not required to close milestone 9.
+- Window placement restore is not required to close milestone 9. It is a Windows finish item and stores the restored rect and maximized flag in `BareNotes.state` settings.
 
 Working-set comparisons against Notepad happen in milestone 10. This plan states the lifetime rules, not numeric budgets.
 
@@ -241,11 +241,11 @@ Paths:
 - Word wrap is display-only
 - Font and zoom apply to the whole editor, not to ranges
 - Find and replace search the UTF-8 buffer, including marker lines as text
-- Layout walks visible lines only
+- Layout walks visible lines only. Wrap and width measurement cover the visible lines, one screen of margin, and the caret line. Offscreen lines may keep cheap estimates for scrollbar range
 - Print uses page setup margins; text wraps to the printable width; images scale to that width
 - Unsaved close or exit prompts per dirty tab
 - Undo or redo back to the last saved text, encoding, and line endings clears the dirty flag
-- Layout walking the document for wrap and scrollbars is accepted in milestone 7; later speed work may limit that walk to visible lines
+- Layout walking the document for wrap and scrollbars was accepted in milestone 7. Windows finish now limits wrap and width measurement to visible lines plus one screen of margin and the caret line
 - Session is not rewritten on every keystroke. Write it on idle, tab change, save, exit, and shutdown
 - `persist_session()` only marks the session dirty. Windows idle, exit, and shutdown call `flush_session()`
 - `open_path` marks the session dirty. `new_tab`, `drop_paths`, tab change, save, exit, and shutdown still flush immediately
@@ -366,11 +366,11 @@ Linux speed checks use the same seven comparisons as Windows, against a simple n
 
 ## Windows finish
 
-Milestones 1–10 closed the Windows editor, images, print, session restore, and the Notepad checks. Linux is deferred. Remaining Windows work:
+Milestones 1–10 closed the Windows editor, images, print, session restore, and the Notepad checks. Linux is deferred. Windows finish is done:
 
-1. Restore window placement from `BareNotes.state` settings. Wrap, font, and zoom already persist. Placement is a state-file setting, not a registry key
-2. Limit wrap and scrollbar layout to visible lines. Milestone 7 accepted a full-document walk
-3. Repeat the cold-launch check until an empty document accepts typing. Milestone 10 timed until the empty window title was ready
+1. Restore window placement from `BareNotes.state` settings. Wrap, font, and zoom already persist. Placement is a state-file setting, not a registry key — done
+2. Limit wrap and scrollbar layout to visible lines. Milestone 7 accepted a full-document walk — done
+3. Repeat the cold-launch check until an empty document accepts typing. Milestone 10 timed until the empty window title was ready — done
 
 The Windows icon is done: `src/win/barenotes.ico`, original peach notepad mark, Crayola Peach `#FFCBA4`. Do not copy the Microsoft Notepad icon. The user declined a GUI launch to inspect it.
 
@@ -392,7 +392,7 @@ BareNotes passes when launch, open, paste, and tab switch are faster than Notepa
 
 ## Locked stack and product rules
 
-- Windows x64 first; Linux x86-64 next. Linux is deferred until the Windows version is finished
+- Windows x64 first; Linux x86-64 next. The Windows version is finished. Linux stays deferred until the user asks
 - Linux UI is native X11, including XWayland. No GTK, Qt, or other heavyweight toolkit
 - Linux links system libraries and never bundles a runtime
 - Shared code stays portable; no Windows-exclusive libraries outside the Windows backend

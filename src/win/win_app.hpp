@@ -87,9 +87,17 @@ class WinPlatform final : public Platform {
   void invalidate_layout();
   void ensure_layout();
   void refine_visible_metrics();
-  void schedule_metrics_pass();
-  void complete_metrics_chunk();
   void rebuild_layout_ys();
+  int layout_logical_line_at(std::size_t pos) const;
+  int measure_layout_line(
+      HDC hdc,
+      std::size_t start,
+      std::size_t end,
+      bool wrap,
+      int wrap_w,
+      int tab_px,
+      int lh,
+      int* width_out);
   void update_scrollbars();
   void scroll_caret_into_view();
   void update_system_caret();
@@ -97,6 +105,8 @@ class WinPlatform final : public Platform {
   void destroy_system_caret();
   void invalidate_editor();
   void schedule_session_flush();
+  void apply_saved_window_placement(int x, int y, int width, int height, bool maximized);
+  void remember_window_placement();
   std::size_t hit_test(int x, int y);
   bool caret_point(std::size_t pos, int& x, int& y);
   void move_caret_key(WPARAM key, bool shift, bool ctrl);
@@ -173,13 +183,14 @@ class WinPlatform final : public Platform {
   int layout_line_height_ = 0;
   bool layout_wrap_ = false;
   bool layout_valid_ = false;
-  bool layout_metrics_complete_ = false;
   bool layout_reuse_heights_ = false;
-  int layout_metrics_cursor_ = 0;
   int content_h_ = 0;
   int content_w_ = 0;
   int max_line_width_ = 0;
   bool session_flush_pending_ = false;
+  bool in_size_move_ = false;
+  bool window_shown_ = false;
+  bool last_non_minimized_maximized_ = false;
 };
 
 }  // namespace bn
