@@ -2,7 +2,7 @@
 
 ## Status
 
-Milestone 10 is done. Linux is deferred. Windows finish is done. Windows x64 portable release v1.0.4 is published.
+Milestone 10 is done. Linux is deferred. Windows finish is done. Windows x64 portable release v1.0.4 is published. In-tree Windows version is 1.0.5.
 
 ## Done
 
@@ -44,12 +44,13 @@ Milestone 10 is done. Linux is deferred. Windows finish is done. Windows x64 por
 - Image enlarge cap: resize may scale past the original pixel width, up to the editor content width. Images never extend past the editor. Decode scales to the shown size. Release rebuilt. `BareNotesImageTest` passed. The user launched the local Release build and confirmed enlarge works.
 - Tab close x: hovering a tab draws a red x so the close mark stays visible. The first custom-draw paint did not show a red x in the opened Release build. The hovered x is now drawn after the tab `WM_PAINT`. Release rebuilt. The user opened the local Release build and confirmed the hovered x is red.
 - GitHub release `v1.0.4`: https://github.com/h2mCoreAi/BareNotes/releases/tag/v1.0.4 with portable asset `BareNotes-v1.0.4-windows-x64.exe`.
+- Line numbers: View > Line Numbers toggles a left gutter. Default off. `settings.txt` stores `line_numbers`. Numbers are 1-based logical lines. Wrap shows a number on the first visual row only. Image lines get one number. Print is unchanged. Release rebuilt. The user launched the local Release build and confirmed line numbers work.
 
 ## Next step
 
 Linux stays deferred. Do not resume WSL, Virtual Machine Platform repair, or the Linux window unless the user asks.
 
-Wait for the user before a version bump or GitHub release.
+Publish Windows x64 portable release v1.0.5 with the line-number work, then record that release in the docs.
 
 Windows build: `powershell -File tools\build-windows.ps1 -Config Release`
 

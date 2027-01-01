@@ -87,6 +87,11 @@ class WinPlatform final : public Platform {
   RECT editor_rect() const;
   int line_height(HDC hdc) const;
   int wrap_width() const;
+  int line_number_gutter_width() const;
+  int line_number_digit_width() const;
+  int text_origin_x() const;
+  bool gutter_contains_x(int x) const;
+  std::size_t gutter_line_start(int y);
   void invalidate_layout();
   void ensure_layout();
   void refine_visible_metrics();
@@ -229,6 +234,8 @@ class WinPlatform final : public Platform {
   int layout_wrap_width_ = 0;
   int layout_line_height_ = 0;
   bool layout_wrap_ = false;
+  bool layout_line_numbers_ = false;
+  mutable int line_number_digit_px_ = 0;
   bool layout_valid_ = false;
   bool layout_reuse_heights_ = false;
   int content_h_ = 0;

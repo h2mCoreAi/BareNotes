@@ -33,6 +33,7 @@ BareNotes must do this classic text-editing set:
 - Encoding: open and save ANSI, UTF-8, UTF-8 with BOM, UTF-16 LE, and UTF-16 BE; new notes default to UTF-8
 - Line endings: detect and keep CRLF, LF, and CR; the user can change them
 - Word wrap
+- Line numbers, toggled from View > Line Numbers
 - Status bar: line, column, encoding, line endings, and zoom
 - Font and zoom
 - Time/Date insert
@@ -246,11 +247,12 @@ Paths:
 - If the executable directory is not writable, that state folder falls back to the OS temp directory
 - Notes themselves are never forced into AppData
 
-`.LOG`, recent files, wrap, font, zoom, and window placement are state-file settings, not registry keys.
+`.LOG`, recent files, wrap, line numbers, font, zoom, and window placement are state-file settings, not registry keys.
 
 ## Editing, layout, and print
 
 - Word wrap is display-only
+- Line numbers are display-only. Default off. View > Line Numbers toggles them. Persist the choice in `settings.txt` as `line_numbers=0` or `1`. Numbers are 1-based logical lines and match the status bar and Go To. With wrap on, only the first visual row of a logical line shows the number. An image line gets one number. The gutter stays fixed while text scrolls horizontally. Print does not draw line numbers. Linux drawing of line numbers waits until the Linux backend resumes
 - Font and zoom apply to the whole editor, not to ranges
 - Find and replace search the UTF-8 buffer, including marker lines as text
 - Layout walks visible lines only. Wrap and width measurement cover the visible lines, one screen of margin, and the caret line. Offscreen lines may keep cheap estimates for scrollbar range
@@ -396,7 +398,7 @@ In-tree Windows tab bar: + opens a new tab. Hovering a tab shows a small red x t
 
 Windows portable auto-update is locked. Linux stays deferred.
 
-- The Windows binary carries its own version. The in-tree version for this work is `1.0.4`. About shows that version.
+- The Windows binary carries its own version. The in-tree version for this work is `1.0.5`. About shows that version.
 - Help > Check for Updates always checks the latest GitHub release of `h2mCoreAi/BareNotes` and reports the result.
 - After the window is usable, BareNotes checks that same release asynchronously. Launch stays independent of the network.
 - If a newer Windows x64 asset exists, BareNotes prompts. A launch-time decline stores that version in `BareNotes.state\update.txt` and stays quiet until a still-newer release. Help > Check for Updates still offers that declined version.

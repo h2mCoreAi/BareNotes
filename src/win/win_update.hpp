@@ -5,7 +5,7 @@
 
 namespace bn {
 
-inline constexpr std::string_view kBareNotesVersion = "1.0.4";
+inline constexpr std::string_view kBareNotesVersion = "1.0.5";
 inline constexpr wchar_t kUpdateApplyArg[] = L"--bn-apply-update";
 inline constexpr wchar_t kUpdateTargetArg[] = L"--bn-update-target";
 

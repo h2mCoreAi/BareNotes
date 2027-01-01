@@ -1549,6 +1549,11 @@ void App::set_wrap(bool wrap) {
   save_settings();
 }
 
+void App::set_line_numbers(bool on) {
+  line_numbers_ = on;
+  save_settings();
+}
+
 void App::set_font(std::string family, int size) {
   if (!family.empty()) {
     font_family_ = std::move(family);
@@ -2327,6 +2332,8 @@ void App::load_settings() {
     }
     if (key == "wrap") {
       wrap_ = value == "1";
+    } else if (key == "line_numbers") {
+      line_numbers_ = value == "1";
     } else if (key == "font" && !value.empty()) {
       font_family_.assign(value);
     } else if (key == "size") {
@@ -2393,6 +2400,8 @@ bool App::save_settings() {
   std::vector<std::uint8_t> out;
   append_bytes(out, "BNSETTINGS 1\nwrap=");
   append_bytes(out, wrap_ ? "1" : "0");
+  append_bytes(out, "\nline_numbers=");
+  append_bytes(out, line_numbers_ ? "1" : "0");
   append_bytes(out, "\nfont=");
   append_bytes(out, font_family_);
   append_bytes(out, "\nsize=");

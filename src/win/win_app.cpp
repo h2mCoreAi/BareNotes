@@ -38,6 +38,7 @@ constexpr wchar_t kFilter[] =
 constexpr DWORD kDialogPathChars = 32768;
 constexpr int kPadX96 = 4;
 constexpr int kPadY96 = 2;
+constexpr int kMinLineNumberDigits = 3;
 constexpr int kTabSpaces = 8;
 constexpr int kRecentMenuMax = IDM_FILE_RECENT_LAST - IDM_FILE_RECENT_FIRST + 1;
 constexpr LONG kDefaultMarginHmm = 2540;
@@ -503,6 +504,42 @@ int space_width(HDC hdc) {
   SIZE size{};
   GetTextExtentPoint32W(hdc, L" ", 1, &size);
   return size.cx > 0 ? size.cx : 1;
+}
+
+int decimal_digit_count(int value) {
+  int count = 1;
+  if (value < 1) {
+    value = 1;
+  }
+  while (value >= 10) {
+    value /= 10;
+    ++count;
+  }
+  return count;
+}
+
+int format_line_number(int value, wchar_t* buf, int cap) {
+  if (!buf || cap < 2) {
+    return 0;
+  }
+  if (value < 1) {
+    value = 1;
+  }
+  wchar_t tmp[16];
+  int n = 0;
+  int v = value;
+  do {
+    tmp[n++] = static_cast<wchar_t>(L'0' + (v % 10));
+    v /= 10;
+  } while (v > 0 && n < 16);
+  if (n + 1 > cap) {
+    n = cap - 1;
+  }
+  for (int i = 0; i < n; ++i) {
+    buf[i] = tmp[n - 1 - i];
+  }
+  buf[n] = 0;
+  return n;
 }
 
 int tab_width_px(HDC hdc) {
@@ -1184,6 +1221,7 @@ void WinPlatform::ensure_font() {
     SendMessageW(tab_, WM_SETFONT, reinterpret_cast<WPARAM>(font_), TRUE);
     layout();
   }
+  line_number_digit_px_ = 0;
 }
 
 void WinPlatform::destroy_font() {
@@ -1191,6 +1229,7 @@ void WinPlatform::destroy_font() {
     DeleteObject(font_);
   }
   font_ = nullptr;
+  line_number_digit_px_ = 0;
 }
 
 std::vector<std::string> WinPlatform::startup_paths() const {
@@ -1667,8 +1706,93 @@ int WinPlatform::line_height(HDC hdc) const {
 int WinPlatform::wrap_width() const {
   const RECT editor = editor_rect();
   const int pad = MulDiv(kPadX96, dpi(), 96);
-  const int width = editor.right - editor.left - pad * 2;
+  const int width = editor.right - editor.left - line_number_gutter_width() - pad * 2;
   return width > 8 ? width : 8;
+}
+
+int WinPlatform::line_number_digit_width() const {
+  if (line_number_digit_px_ > 0) {
+    return line_number_digit_px_;
+  }
+  int digit_px = MulDiv(8, dpi(), 96);
+  if (hwnd_) {
+    HDC hdc = GetDC(hwnd_);
+    HFONT old = nullptr;
+    if (font_) {
+      old = static_cast<HFONT>(SelectObject(hdc, font_));
+    }
+    SIZE size{};
+    for (wchar_t digit = L'0'; digit <= L'9'; ++digit) {
+      GetTextExtentPoint32W(hdc, &digit, 1, &size);
+      if (size.cx > digit_px) {
+        digit_px = size.cx;
+      }
+    }
+    if (old) {
+      SelectObject(hdc, old);
+    }
+    ReleaseDC(hwnd_, hdc);
+  }
+  line_number_digit_px_ = digit_px > 0 ? digit_px : 1;
+  return line_number_digit_px_;
+}
+
+int WinPlatform::line_number_gutter_width() const {
+  if (!app_ || !app_->line_numbers()) {
+    return 0;
+  }
+  int lines = 1;
+  if (layout_tab_ == app_->active_tab() && !line_starts_.empty()) {
+    lines = static_cast<int>(line_starts_.size());
+  }
+  int digits = decimal_digit_count(lines);
+  if (digits < kMinLineNumberDigits) {
+    digits = kMinLineNumberDigits;
+  }
+  const int pad = MulDiv(kPadX96, dpi(), 96);
+  return digits * line_number_digit_width() + pad * 2;
+}
+
+int WinPlatform::text_origin_x() const {
+  const RECT editor = editor_rect();
+  const int pad = MulDiv(kPadX96, dpi(), 96);
+  return editor.left + line_number_gutter_width() + pad;
+}
+
+bool WinPlatform::gutter_contains_x(int x) const {
+  const int gutter = line_number_gutter_width();
+  if (gutter <= 0) {
+    return false;
+  }
+  return x < editor_rect().left + gutter;
+}
+
+std::size_t WinPlatform::gutter_line_start(int y) {
+  if (!app_ || app_->tab_count() <= 0) {
+    return 0;
+  }
+  ensure_layout();
+  const RECT editor = editor_rect();
+  const int pad_y = MulDiv(kPadY96, dpi(), 96);
+  const int doc_y = y - editor.top - pad_y + scroll_y_;
+  int logical = 1;
+  for (int i = 0; i < static_cast<int>(line_ys_.size()); ++i) {
+    logical = i + 1;
+    const int top = line_ys_[static_cast<std::size_t>(i)];
+    const int height = i < static_cast<int>(line_heights_.size())
+                           ? line_heights_[static_cast<std::size_t>(i)]
+                           : 0;
+    if (top + height > doc_y) {
+      break;
+    }
+  }
+  if (logical < 1) {
+    logical = 1;
+  }
+  if (logical > static_cast<int>(line_starts_.size())) {
+    return view_of(app_->active_document().text()).size();
+  }
+  return line_starts_[static_cast<std::size_t>(logical - 1)];
 }
 
 bool WinPlatform::editor_focused() const {
@@ -1773,10 +1897,9 @@ bool WinPlatform::image_client_rect(int logical_line, ImageRect& rect) {
     return false;
   }
   const RECT editor = editor_rect();
-  const int pad_x = MulDiv(kPadX96, dpi(), 96);
   const int pad_y = MulDiv(kPadY96, dpi(), 96);
   const int lh = layout_line_height_ > 0 ? layout_line_height_ : 16;
-  rect.x = editor.left + pad_x - scroll_x_;
+  rect.x = text_origin_x() - scroll_x_;
   rect.y = editor.top + pad_y + line_ys_[static_cast<std::size_t>(logical_line - 1)] - scroll_y_;
   rect.w = image_display_width(start, end);
   rect.h = range_line_height(start, end, lh);
@@ -1856,6 +1979,7 @@ void WinPlatform::update_image_resize(int x, int y) {
   if (!resizing_image_) {
     return;
   }
+  ensure_layout();
   const int content_w = wrap_width();
   int max_width = content_w > 0 ? content_w : 1;
   int min_width = kMinImageDisplayWidth;
@@ -2187,7 +2311,8 @@ void WinPlatform::rebuild_layout_ys() {
   const int pad_x = MulDiv(kPadX96, dpi(), 96);
   const RECT editor = editor_rect();
   content_h_ = y + pad_y * 2;
-  content_w_ = layout_wrap_ ? (editor.right - editor.left) : max_line_width_ + pad_x * 2;
+  content_w_ = layout_wrap_ ? (editor.right - editor.left)
+                            : max_line_width_ + pad_x * 2 + line_number_gutter_width();
 }
 
 void WinPlatform::invalidate_editor() {
@@ -2311,11 +2436,16 @@ void WinPlatform::ensure_layout() {
   const int lh = line_height(hdc);
   const int wrap_w = wrap_width();
   const bool wrap = app_->wrap();
+  const bool line_numbers = app_->line_numbers();
   const Document& doc = app_->active_document();
   const TextView text = view_of(doc.text());
   const int tab = app_->active_tab();
+  if (layout_wrap_width_ > 0 && layout_wrap_width_ != wrap_w) {
+    drop_image_cache();
+  }
   const bool same_metrics = layout_tab_ == tab && layout_wrap_ == wrap &&
-                            layout_wrap_width_ == wrap_w && layout_line_height_ == lh;
+                            layout_line_numbers_ == line_numbers && layout_wrap_width_ == wrap_w &&
+                            layout_line_height_ == lh;
   if (layout_valid_ && same_metrics && layout_text_size_ == text.size()) {
     if (old) {
       SelectObject(hdc, old);
@@ -2387,9 +2517,34 @@ void WinPlatform::ensure_layout() {
   layout_tab_ = tab;
   layout_text_size_ = text.size();
   layout_wrap_ = wrap;
+  layout_line_numbers_ = line_numbers;
   layout_wrap_width_ = wrap_w;
   layout_line_height_ = lh;
   layout_valid_ = true;
+
+  const int wrap_w_after = wrap_width();
+  if (wrap_w_after != wrap_w) {
+    drop_image_cache();
+    layout_wrap_width_ = wrap_w_after;
+    max_width = 0;
+    for (int line = 1; line <= count; ++line) {
+      const std::size_t start = line_starts_[static_cast<std::size_t>(line - 1)];
+      const std::size_t end =
+          line < count ? line_starts_[static_cast<std::size_t>(line)] - 1 : text.size();
+      const std::size_t bytes = end > start ? end - start : 0;
+      int height = wrap ? estimate_wrap_height(bytes, wrap_w_after, space_px, lh) : lh;
+      if (!wrap) {
+        const int width = estimate_text_width(bytes, space_px);
+        if (width > max_width) {
+          max_width = width;
+        }
+      }
+      line_heights_[static_cast<std::size_t>(line - 1)] = height;
+      line_metrics_ok_[static_cast<std::size_t>(line - 1)] = 0;
+    }
+    max_line_width_ = max_width;
+  }
+
   rebuild_layout_ys();
 
   if (old) {
@@ -2562,7 +2717,8 @@ void WinPlatform::update_system_caret() {
     return;
   }
   const RECT editor = editor_rect();
-  if (x < editor.left || y < editor.top || y >= editor.bottom) {
+  const int text_left = editor.left + line_number_gutter_width();
+  if (x < text_left || y < editor.top || y >= editor.bottom) {
     HideCaret(hwnd_);
     return;
   }
@@ -2583,7 +2739,6 @@ bool WinPlatform::caret_point(std::size_t pos, int& x, int& y) {
   }
   const int lh = line_height(hdc);
   const int tab_px = tab_width_px(hdc);
-  const int pad_x = MulDiv(kPadX96, dpi(), 96);
   const int pad_y = MulDiv(kPadY96, dpi(), 96);
   const RECT editor = editor_rect();
   const TextView text = view_of(app_->active_document().text());
@@ -2601,9 +2756,9 @@ bool WinPlatform::caret_point(std::size_t pos, int& x, int& y) {
     }
   }
   const bool wrap = app_->wrap();
-  const int max_width = wrap_width();
   bool found = false;
   ensure_layout();
+  const int max_width = wrap_width();
   const int logical = logical_line_at(pos);
   std::size_t start_offset = 0;
   int start_y = 0;
@@ -2625,7 +2780,7 @@ bool WinPlatform::caret_point(std::size_t pos, int& x, int& y) {
             pos == line.end &&
             (line.end == text.size() || (line.end < text.size() && text.at(line.end) == '\n') || !wrap);
         if ((pos >= line.start && pos < line.end) || at_hard_end) {
-          const int x0 = editor.left + pad_x - scroll_x_;
+          const int x0 = text_origin_x() - scroll_x_;
           y = editor.top + pad_y + line.y - scroll_y_;
           if (line.image) {
             const int img_w = image_display_width(line.start, line.end);
@@ -2647,7 +2802,7 @@ bool WinPlatform::caret_point(std::size_t pos, int& x, int& y) {
       start_y,
       logical);
   if (!found) {
-    x = editor.left + pad_x - scroll_x_;
+    x = text_origin_x() - scroll_x_;
     y = editor.top + pad_y - scroll_y_;
     found = true;
   }
@@ -2669,17 +2824,23 @@ std::size_t WinPlatform::hit_test(int x, int y) {
   }
   const int lh = line_height(hdc);
   const int tab_px = tab_width_px(hdc);
-  const int pad_x = MulDiv(kPadX96, dpi(), 96);
   const int pad_y = MulDiv(kPadY96, dpi(), 96);
   const RECT editor = editor_rect();
   const TextView text = view_of(app_->active_document().text());
   const bool wrap = app_->wrap();
+  ensure_layout();
   const int max_width = wrap_width();
-  const int doc_x = x - editor.left - pad_x + scroll_x_;
+  if (gutter_contains_x(x)) {
+    if (old) {
+      SelectObject(hdc, old);
+    }
+    ReleaseDC(hwnd_, hdc);
+    return gutter_line_start(y);
+  }
+  const int doc_x = x - text_origin_x() + scroll_x_;
   const int doc_y = y - editor.top - pad_y + scroll_y_;
   std::size_t result = text.size();
   bool found = false;
-  ensure_layout();
   int logical = 1;
   std::size_t start_offset = 0;
   int start_y = 0;
@@ -2810,8 +2971,9 @@ void WinPlatform::scroll_caret_into_view() {
   }
   if (!app_->wrap()) {
     const int pad = MulDiv(kPadX96, dpi(), 96);
-    if (x < editor.left + pad) {
-      scroll_x_ -= editor.left + pad - x;
+    const int left = text_origin_x();
+    if (x < left) {
+      scroll_x_ -= left - x;
     } else if (x > editor.right - pad) {
       scroll_x_ += x - (editor.right - pad);
     }
@@ -2830,8 +2992,9 @@ void WinPlatform::scroll_caret_into_view() {
   }
   if (!app_->wrap()) {
     const int pad = MulDiv(kPadX96, dpi(), 96);
-    if (x < editor.left + pad) {
-      scroll_x_ -= editor.left + pad - x;
+    const int left = text_origin_x();
+    if (x < left) {
+      scroll_x_ -= left - x;
       moved = true;
     } else if (x > editor.right - pad) {
       scroll_x_ += x - (editor.right - pad);
@@ -2884,9 +3047,9 @@ void WinPlatform::move_caret_key(WPARAM key, bool shift, bool ctrl) {
   }
   const int tab_px = tab_width_px(hdc);
   const bool wrap = app_->wrap();
+  ensure_layout();
   const int max_width = wrap_width();
 
-  ensure_layout();
   auto visual_line_bounds = [&](std::size_t pos, std::size_t& start, std::size_t& end) {
     start = 0;
     end = 0;
@@ -3142,9 +3305,7 @@ void WinPlatform::move_caret_key(WPARAM key, bool shift, bool ctrl) {
             vis_start = vis_end;
           }
         }
-        const RECT ed = editor_rect();
-        const int pad_x = MulDiv(kPadX96, dpi(), 96);
-        const int target = preferred_x_ - ed.left - pad_x;
+        const int target = preferred_x_ - text_origin_x();
         if (range_is_image(vis_start, vis_end, nullptr)) {
           caret = snap_image_hit(target, vis_start, vis_end);
         } else {
@@ -3464,6 +3625,11 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
           SetCursor(LoadCursorW(nullptr, cursor_for_image_handle(handle)));
           return TRUE;
         }
+        const RECT editor = editor_rect();
+        if (pt.y >= editor.top && pt.y < editor.bottom && gutter_contains_x(pt.x)) {
+          SetCursor(LoadCursorW(nullptr, IDC_ARROW));
+          return TRUE;
+        }
       }
       break;
     }
@@ -3631,6 +3797,11 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
           layout();
           after_edit();
           return 0;
+        case IDM_VIEW_LINENUMBERS:
+          app_->set_line_numbers(!app_->line_numbers());
+          drop_image_cache();
+          after_edit();
+          return 0;
         case IDM_HELP_CHECK_UPDATES:
           start_update_check(true);
           return 0;
@@ -3777,6 +3948,23 @@ LRESULT WinPlatform::handle_message(HWND hwnd, UINT msg, WPARAM wparam, LPARAM l
         return 0;
       }
       if (y >= editor.top && y < editor.bottom && app_ && app_->tab_count() > 0) {
+        if (gutter_contains_x(x)) {
+          const bool shift = key_down(VK_SHIFT);
+          const std::size_t pos = gutter_line_start(y);
+          std::size_t img_start = 0;
+          std::size_t img_end = 0;
+          std::size_t img_select = 0;
+          if (!shift && image_unit_at(pos, img_start, img_end, img_select)) {
+            select_image_unit(img_start, img_select);
+          } else {
+            app_->set_caret(pos, shift);
+            if (shift) {
+              include_image_hit(pos);
+            }
+          }
+          after_caret();
+          return 0;
+        }
         const TextView text = view_of(app_->active_document().text());
         std::size_t pos = hit_test(x, y);
         std::size_t img_start = 0;
@@ -4074,6 +4262,8 @@ void WinPlatform::update_menus() {
       MF_BYCOMMAND | ((doc && doc->has_selection()) ? MF_ENABLED : MF_GRAYED));
   CheckMenuItem(menu, IDM_FORMAT_WRAP, MF_BYCOMMAND | (app_->wrap() ? MF_CHECKED : MF_UNCHECKED));
   CheckMenuItem(menu, IDM_VIEW_STATUS, MF_BYCOMMAND | (show_status_ ? MF_CHECKED : MF_UNCHECKED));
+  CheckMenuItem(
+      menu, IDM_VIEW_LINENUMBERS, MF_BYCOMMAND | (app_->line_numbers() ? MF_CHECKED : MF_UNCHECKED));
   if (doc) {
     CheckMenuRadioItem(
         menu, IDM_FORMAT_ENC_ANSI, IDM_FORMAT_ENC_UTF16BE, IDM_FORMAT_ENC_ANSI + static_cast<int>(doc->encoding()),
@@ -4236,15 +4426,21 @@ void WinPlatform::paint(HDC hdc, const RECT& client) {
       const int pad_x = MulDiv(kPadX96, dpi(), 96);
       const int pad_y = MulDiv(kPadY96, dpi(), 96);
       const bool wrap = app_->wrap();
+      const bool show_numbers = app_->line_numbers();
       const std::size_t sel_begin = doc.selection_begin();
       const std::size_t sel_end = doc.selection_end();
       const bool selected = doc.has_selection();
       const int page = editor.bottom - editor.top;
       const int keep_top = editor.top - page;
       const int keep_bottom = editor.bottom + page;
-      const int content_w = wrap_width();
       std::vector<std::string> keep_paths;
       ensure_layout();
+      const int content_w = wrap_width();
+      const int gutter = line_number_gutter_width();
+      const int saved_dc = SaveDC(mem);
+      if (gutter > 0) {
+        IntersectClipRect(mem, editor.left + gutter, editor.top, editor.right, editor.bottom);
+      }
       int start_logical = 1;
       std::size_t start_offset = 0;
       int start_y = 0;
@@ -4272,7 +4468,7 @@ void WinPlatform::paint(HDC hdc, const RECT& client) {
             if (y >= keep_bottom) {
               return false;
             }
-            const int x0 = editor.left + pad_x - scroll_x_;
+            const int x0 = text_origin_x() - scroll_x_;
             if (line.image) {
               std::string filename;
               std::string path;
@@ -4343,6 +4539,50 @@ void WinPlatform::paint(HDC hdc, const RECT& client) {
           start_y,
           start_logical);
       prune_image_cache(keep_paths);
+      if (saved_dc != 0) {
+        RestoreDC(mem, saved_dc);
+      }
+      if (show_numbers && gutter > 0) {
+        RECT gutter_rc{editor.left, editor.top, editor.left + gutter, editor.bottom};
+        FillRect(mem, &gutter_rc, reinterpret_cast<HBRUSH>(COLOR_WINDOW + 1));
+        const COLORREF number_color = GetSysColor(COLOR_GRAYTEXT);
+        walk_visual_lines(
+            mem,
+            text,
+            wrap,
+            content_w,
+            tab_px,
+            lh,
+            [&](int, std::size_t start, std::size_t end) {
+              return range_is_image(start, end, nullptr);
+            },
+            [&](int, std::size_t start, std::size_t end) { return range_line_height(start, end, lh); },
+            [&](const VisualLine& line) {
+              const int y = editor.top + pad_y + line.y - scroll_y_;
+              if (y >= editor.bottom) {
+                return false;
+              }
+              if (y + (line.image ? line.height : lh) < editor.top) {
+                return true;
+              }
+              const bool first_row =
+                  line.logical_line >= 1 &&
+                  line.logical_line <= static_cast<int>(line_starts_.size()) &&
+                  line.start == line_starts_[static_cast<std::size_t>(line.logical_line - 1)];
+              if (!first_row) {
+                return true;
+              }
+              wchar_t label[16];
+              const int n = format_line_number(line.logical_line, label, 16);
+              RECT num{editor.left, y, editor.left + gutter - pad_x, y + lh};
+              SetTextColor(mem, number_color);
+              DrawTextW(mem, label, n, &num, DT_RIGHT | DT_TOP | DT_SINGLELINE | DT_NOPREFIX);
+              return true;
+            },
+            start_offset,
+            start_y,
+            start_logical);
+      }
 
     }
 

@@ -73,6 +73,8 @@ class App {
 
   bool wrap() const { return wrap_; }
   void set_wrap(bool wrap);
+  bool line_numbers() const { return line_numbers_; }
+  void set_line_numbers(bool on);
   const std::string& font_family() const { return font_family_; }
   int font_size() const { return font_size_; }
   void set_font(std::string family, int size);
@@ -136,6 +138,7 @@ class App {
   std::vector<Document> tabs_;
   int active_ = 0;
   bool wrap_ = false;
+  bool line_numbers_ = false;
   std::string font_family_ = "Consolas";
   int font_size_ = 11;
   int zoom_ = 100;

@@ -63,6 +63,7 @@ BEGIN
     MENUITEM "&Restore Default Zoom\tCtrl+0", IDM_VIEW_ZOOMRESET
     MENUITEM SEPARATOR
     MENUITEM "&Status Bar", IDM_VIEW_STATUS
+    MENUITEM "&Line Numbers", IDM_VIEW_LINENUMBERS
   END
   POPUP "&Search"
   BEGIN
