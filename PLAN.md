@@ -390,9 +390,11 @@ The Windows icon is done: `src/win/barenotes.ico`, original peach notepad mark, 
 
 The first Windows x64 portable release is `v1.0.0` on GitHub. The asset is the portable executable. There is no installer.
 
-Image lines stay atomic in the editor: click selects the image, and the marker text is not an ordinary caret target. Selected images can be resized from corners and edges. Handle drag must stay alive through preview and commit on mouse-up. Resize may enlarge past the original pixel width, up to the editor width, and never past that width. The current Windows x64 portable release is `v1.0.4`.
+Image lines stay atomic in the editor: click selects the image, and the marker text is not an ordinary caret target. Selected images can be resized from corners and edges. Handle drag must stay alive through preview and commit on mouse-up. Resize may enlarge past the original pixel width, up to the editor width, and never past that width. The current Windows x64 portable release is `v1.0.5`.
 
 In-tree Windows tab bar: + opens a new tab. Hovering a tab shows a small red x that closes that tab through the existing dirty-tab prompt. The hovered x is painted after the tab. This is in published `v1.0.4`.
+
+View > Line Numbers toggles a left gutter of 1-based logical line numbers. The choice starts off and is saved in `settings.txt`. This is in published `v1.0.5`.
 
 ## Portable auto-update
 
@@ -408,7 +410,7 @@ Windows portable auto-update is locked. Linux stays deferred.
 - The check and download use HTTPS and GitHub hosts only. Verify the PE header, the asset size when GitHub reports it, and SHA-256 when the release publishes a digest. Stream the download to disk beside the executable.
 - WinHTTP and BCrypt stay in `src/win/`. No installer, registry write, background service, bundled runtime, or second product.
 - Published `v1.0.1` cannot update itself. The user downloads `v1.0.2` or later once. Later releases can replace that copy.
-- The current Windows x64 portable release is `v1.0.4`, which includes this updater.
+- The current Windows x64 portable release is `v1.0.5`, which includes this updater.
 
 ## Speed and memory checks
 
